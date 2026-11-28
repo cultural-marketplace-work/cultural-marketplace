@@ -16,7 +16,7 @@ import {
   Phone,
   ShoppingBag,
   ShoppingCart,
-  Star,
+  Triangle,
   Truck,
   UserRound,
 } from 'lucide-react';
@@ -272,7 +272,7 @@ export default async function CustomerDashboard() {
     { label: 'Waiting for artisan', value: waitingArtisan.length, box: 'border-abaca-200 bg-white hover:bg-canvas', text: 'text-brand-900', num: 'text-brand-800', Icon: Clock3 },
     { label: 'Being prepared', value: preparing.length, box: 'border-abaca-200 bg-[#fffdf8] hover:bg-abaca-50', text: 'text-brand-900', num: 'text-brand-800', Icon: Package },
     { label: 'Shipped', value: shipped.length, box: 'border-crimson-200 bg-crimson-50 hover:bg-crimson-100', text: 'text-crimson-900', num: 'text-crimson-800', Icon: Truck },
-    { label: 'To review', value: toReview.length, box: 'border-ochre-200 bg-[#fffaf0] hover:bg-ochre-50', text: 'text-ochre-950', num: 'text-ochre-800', Icon: Star },
+    { label: 'To review', value: toReview.length, box: 'border-ochre-200 bg-[#fffaf0] hover:bg-ochre-50', text: 'text-ochre-950', num: 'text-ochre-800', Icon: Triangle },
   ];
 
   const summary = [
@@ -584,7 +584,7 @@ export default async function CustomerDashboard() {
                     )}
                     {needsReview && (
                       <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-ochre-900">
-                        <Star size={12} aria-hidden="true" />
+                        <Triangle size={12} aria-hidden="true" />
                         Tap to rate this item
                       </p>
                     )}

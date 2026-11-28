@@ -2,7 +2,8 @@ import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { requireVerifiedArtisan } from '@/lib/artisanAuth';
 import { listArtisanOrders } from '@/lib/db';
-import { MessageSquareQuote, Sparkles, Star } from 'lucide-react';
+import { MessageSquareQuote, Sparkles } from 'lucide-react';
+import TriangleRating from '@/components/TriangleRating';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,12 +58,12 @@ export default async function ArtisanReviewsPage() {
         <div className="rounded-2xl border border-abaca-200/80 bg-white/90 p-4 shadow-sm">
           <div className="flex items-start justify-between gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-ochre-50 text-ochre-800">
-              <Star size={19} aria-hidden="true" />
+              <TriangleRating value={averageRating} size={8} />
             </span>
             <span className="font-serif text-3xl font-bold text-brand-900">{reviews.length ? averageRating.toFixed(1) : '—'}</span>
           </div>
           <p className="mt-3 text-sm font-bold text-stone-800">Average rating</p>
-          <p className="mt-1 text-xs text-stone-500">Out of 5 stars</p>
+          <p className="mt-1 text-xs text-stone-500">Out of 5</p>
         </div>
       </section>
 
@@ -76,15 +77,8 @@ export default async function ArtisanReviewsPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="font-semibold text-brand-900">{review.product_name}</h3>
-                  <div className="mt-2 flex items-center gap-1" aria-label={`${rating} out of 5 stars`}>
-                    {Array.from({ length: 5 }, (_, index) => (
-                      <Star
-                        key={index}
-                        size={16}
-                        aria-hidden="true"
-                        className={index < rating ? 'fill-ochre-500 text-ochre-600' : 'text-abaca-300'}
-                      />
-                    ))}
+                  <div className="mt-2 flex items-center gap-1">
+                    <TriangleRating value={rating} size={13} />
                     <span className="ml-1 text-xs font-semibold text-stone-600">{rating}.0</span>
                   </div>
                 </div>
@@ -107,7 +101,7 @@ export default async function ArtisanReviewsPage() {
         {reviews.length === 0 && (
           <div className="rounded-2xl border border-abaca-200/80 bg-white/90 px-6 py-12 text-center shadow-sm">
             <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-ochre-50 text-ochre-800">
-              <Star size={24} aria-hidden="true" />
+              <MessageSquareQuote size={24} aria-hidden="true" />
             </span>
             <h3 className="mt-4 font-serif text-xl font-bold text-brand-900">Your first review is on its way</h3>
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-stone-500">

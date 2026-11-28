@@ -131,6 +131,7 @@ export interface Variation {
   type: string;
   typeLabel: string;
   image_path?: string | null;
+  image_fit?: 'cover' | 'contain';
 }
 
 export interface TutorialDate {

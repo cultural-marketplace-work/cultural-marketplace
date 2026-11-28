@@ -65,6 +65,8 @@ export async function POST(req: Request) {
     const variationIndex = typeof rawVariationIndex === 'string' && rawVariationIndex.trim()
       ? Number(rawVariationIndex)
       : Number.NaN;
+    const rawVariationFit = String(form.get('variationFit') ?? 'cover');
+    const variationFit = rawVariationFit === 'contain' ? 'contain' : 'cover';
     const file = form.get('file') as File | null;
 
     if (!productId || !file) {
@@ -75,6 +77,9 @@ export async function POST(req: Request) {
     }
     if (kind === 'variation' && (!Number.isInteger(variationIndex) || variationIndex < 0)) {
       return NextResponse.json({ status: 'error', message: 'Choose a valid variation for this image.' }, { status: 400 });
+    }
+    if (kind === 'variation' && !['cover', 'contain'].includes(rawVariationFit)) {
+      return NextResponse.json({ status: 'error', message: 'Choose how the variation photo should fit the gallery.' }, { status: 400 });
     }
     if (!ALLOWED.includes(file.type)) {
       return NextResponse.json({ status: 'error', message: 'Only JPEG, PNG, or WebP images are allowed.' }, { status: 415 });
@@ -147,7 +152,11 @@ export async function POST(req: Request) {
       if (!variation) {
         return NextResponse.json({ status: 'error', message: 'The selected product variation was not found.' }, { status: 409 });
       }
-      new_variations[variationIndex] = { ...variation, image_path: publicUrl };
+      new_variations[variationIndex] = {
+        ...variation,
+        image_path: publicUrl,
+        image_fit: variationFit,
+      };
       if (!new_gallery.includes(publicUrl)) new_gallery.push(publicUrl);
     } else {
       if (!new_gallery.includes(publicUrl)) new_gallery.push(publicUrl);

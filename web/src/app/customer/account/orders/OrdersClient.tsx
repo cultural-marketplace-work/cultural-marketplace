@@ -16,14 +16,16 @@ import {
   ChevronUp,
   Clock3,
   MapPin,
+  MessageSquareQuote,
   Package,
   Search,
   ShoppingBag,
-  Star,
+  Triangle,
   Ticket,
   Truck,
   X,
 } from 'lucide-react';
+import TriangleRating from '@/components/TriangleRating';
 
 export interface OrderItemRow {
   id: number;
@@ -644,7 +646,7 @@ export default function OrdersClient({
           <SummaryCard
             label="Items to Review"
             value={summary.review}
-            icon={<Star size={20} aria-hidden="true" />}
+            icon={<Triangle size={20} aria-hidden="true" />}
             color="bg-emerald-50"
           />
         </div>
@@ -923,22 +925,13 @@ export default function OrdersClient({
                                 }}
                                 className="rounded-lg bg-[#8B0000] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#6F0000]"
                               >
-                                <Star size={14} aria-hidden="true" /> Leave a Review
+                                <MessageSquareQuote size={14} aria-hidden="true" /> Leave a Review
                               </button>
                             )}
 
                             {item.rating != null && (
                               <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
-                                <span className="inline-flex" aria-label={`${item.rating} out of 5 stars`}>
-                                  {Array.from({ length: 5 }, (_, index) => (
-                                    <Star
-                                      key={index}
-                                      size={13}
-                                      aria-hidden="true"
-                                      className={index < item.rating! ? 'fill-emerald-600 text-emerald-600' : 'text-emerald-200'}
-                                    />
-                                  ))}
-                                </span>
+                                <TriangleRating value={item.rating} size={11} />
                                 Reviewed
                               </span>
                             )}
@@ -971,21 +964,7 @@ export default function OrdersClient({
                               </p>
 
                               <div className="flex gap-2">
-                                {[1, 2, 3, 4, 5].map((star) => (
-                                  <button
-                                    key={star}
-                                    type="button"
-                                    aria-label={`Rate ${star} stars`}
-                                    onClick={() => setRating(star)}
-                                    className={`text-3xl transition hover:scale-110 ${
-                                      star <= rating
-                                        ? 'text-[#D6A23E]'
-                                        : 'text-[#D9D0C5]'
-                                    }`}
-                                  >
-                                    <Star size={24} aria-hidden="true" fill={star <= rating ? 'currentColor' : 'none'} />
-                                  </button>
-                                ))}
+                                <TriangleRating value={rating} size={24} onChange={setRating} />
                               </div>
 
                               <textarea
