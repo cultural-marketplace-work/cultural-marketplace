@@ -1,13 +1,5 @@
 import type { ProductReview } from '@/lib/types';
-
-function Stars({ n }: { n: number }) {
-  return (
-    <span className="text-[#F5A000]" aria-label={`${n} out of 5`}>
-      {'★'.repeat(n)}
-      <span className="text-[#D6D0C9]">{'★'.repeat(5 - n)}</span>
-    </span>
-  );
-}
+import TriangleRating from '@/components/TriangleRating';
 
 export default function ReviewList({ reviews, empty }: { reviews: ProductReview[]; empty: string }) {
   if (reviews.length === 0) return <p className="mt-3 text-xs text-[#71675F]">{empty}</p>;
@@ -25,7 +17,7 @@ export default function ReviewList({ reviews, empty }: { reviews: ProductReview[
           <div key={r.id} className="border-b border-[#E8DCCB] pb-2 last:border-0">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-[#3D3028]">{r.customer_name || 'Customer'}</span>
-              <Stars n={r.review_rating} />
+              <TriangleRating value={r.review_rating} />
             </div>
             {r.review_comment && (
               <p className="mt-1 text-xs leading-snug text-[#5A5048]">“{r.review_comment}”</p>

@@ -9,9 +9,10 @@ import {
   Package,
   ShoppingBag,
   Sparkles,
-  Star,
+  Triangle,
   Timer,
 } from 'lucide-react';
+import TriangleRating from '@/components/TriangleRating';
 import { getSession } from '@/lib/auth';
 import { requireVerifiedArtisan } from '@/lib/artisanAuth';
 import { artisanAnalytics } from '@/lib/db';
@@ -31,7 +32,7 @@ export default async function ArtisanAnalyticsPage() {
   const metrics = [
     { label: t('Total sales'), value: currency.format(stats.totalSales), detail: t('From completed shop activity'), Icon: CircleDollarSign },
     { label: t('Orders'), value: stats.totalOrders.toLocaleString(), detail: t('Orders received'), Icon: ShoppingBag },
-    { label: t('Average rating'), value: stats.avgRating != null ? `${stats.avgRating.toFixed(1)} / 5` : '—', detail: `${stats.reviewCount} ${t(stats.reviewCount === 1 ? 'review' : 'reviews')}`, Icon: Star },
+    { label: t('Average rating'), value: stats.avgRating != null ? `${stats.avgRating.toFixed(1)} / 5` : '—', detail: `${stats.reviewCount} ${t(stats.reviewCount === 1 ? 'review' : 'reviews')}`, Icon: Triangle },
     { label: t('Creations'), value: stats.productCount.toLocaleString(), detail: t('Products in your shop'), Icon: Package },
     { label: t('Bookings'), value: stats.bookingCount.toLocaleString(), detail: t('Experience bookings'), Icon: CalendarDays },
     { label: t('Pending bookings'), value: stats.pendingBookings.toLocaleString(), detail: t('Awaiting your attention'), Icon: Timer },
@@ -157,15 +158,8 @@ export default async function ArtisanAnalyticsPage() {
                     </span>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-stone-800">{review.name}</p>
-                      <div className="mt-1 flex items-center gap-0.5" aria-label={`${review.rating} ${t('out of 5 stars')}`}>
-                        {Array.from({ length: 5 }, (_, starIndex) => (
-                          <Star
-                            key={starIndex}
-                            size={14}
-                            aria-hidden="true"
-                            className={starIndex < review.rating ? 'fill-ochre-500 text-ochre-500' : 'text-stone-200'}
-                          />
-                        ))}
+                      <div className="mt-1 flex items-center gap-0.5">
+                        <TriangleRating value={review.rating} size={11} />
                       </div>
                     </div>
                   </div>
@@ -183,7 +177,7 @@ export default async function ArtisanAnalyticsPage() {
             {stats.recentReviews.length === 0 && (
               <div className="rounded-2xl border border-abaca-200/80 bg-white/95 px-6 py-10 text-center shadow-sm">
                 <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-ochre-50 text-ochre-800">
-                  <Star size={21} aria-hidden="true" />
+                  <MessageSquareQuote size={21} aria-hidden="true" />
                 </span>
                 <h3 className="mt-4 font-serif text-lg font-bold text-brand-900">{t('No reviews just yet')}</h3>
                 <p className="mt-1 text-sm text-stone-500">{t('Customer feedback will show up here after a purchase.')}</p>

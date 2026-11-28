@@ -101,8 +101,8 @@ export default function ProductDetailClient({
 }) {
   const router = useRouter();
   const toast = useToast();
-  const { setSelectedImage } = useProductVariationImage();
-  const [selectedVariants, setSelectedVariants] = useState<Record<string, { name: string; price: number; image_path?: string | null }>>({});
+  const { setSelectedImage, setSelectedImageFit } = useProductVariationImage();
+  const [selectedVariants, setSelectedVariants] = useState<Record<string, { name: string; price: number; image_path?: string | null; image_fit?: 'cover' | 'contain' }>>({});
   const [session, setSession] = useState(0);
   const [qty, setQty] = useState(1);
   const [attendeeFor, setAttendeeFor] = useState<'self' | 'others'>('self');
@@ -154,16 +154,22 @@ export default function ProductDetailClient({
     }
   }, [product.tutorial_dates?.length, view]);
 
-  function toggleVariation(typeLabel: string, name: string, price: number, imagePath?: string | null) {
+  function toggleVariation(
+    typeLabel: string,
+    name: string,
+    price: number,
+    imagePath?: string | null,
+    imageFit?: 'cover' | 'contain'
+  ) {
     const next = { ...selectedVariants };
     if (next[typeLabel]?.name === name) delete next[typeLabel];
-    else next[typeLabel] = { name, price, image_path: imagePath };
+    else next[typeLabel] = { name, price, image_path: imagePath, image_fit: imageFit };
     setSelectedVariants(next);
-    setSelectedImage(
-      next[typeLabel]?.image_path
-        ?? Object.values(next).find((variant) => variant.image_path)?.image_path
-        ?? null
-    );
+    const selectedImageVariant = next[typeLabel]?.image_path
+      ? next[typeLabel]
+      : Object.values(next).find((variant) => variant.image_path);
+    setSelectedImage(selectedImageVariant?.image_path ?? null);
+    setSelectedImageFit(selectedImageVariant?.image_fit ?? 'cover');
   }
 
   function openAttendeeDialog(names = attendeeNames) {
@@ -315,7 +321,13 @@ export default function ProductDetailClient({
                     key={option.name}
                     type="button"
                     aria-pressed={isSelected}
-                    onClick={() => toggleVariation(option.typeLabel, option.name, Number(option.price) || 0, option.image_path)}
+                    onClick={() => toggleVariation(
+                      option.typeLabel,
+                      option.name,
+                      Number(option.price) || 0,
+                      option.image_path,
+                      option.image_fit
+                    )}
                     className={`min-h-9 rounded-lg border px-3 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-600 ${
                       isSelected
                         ? 'border-crimson-700 bg-crimson-700 text-white'

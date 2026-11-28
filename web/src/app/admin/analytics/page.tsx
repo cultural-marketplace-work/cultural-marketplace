@@ -3,6 +3,7 @@ import { getSession } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import { getAdminAnalytics } from '@/lib/analytics';
 import BarList from '@/components/BarList';
+import TriangleRating from '@/components/TriangleRating';
 import { ChartNoAxesCombined } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -348,7 +349,7 @@ export default async function AdminAnalyticsPage() {
 
         <Section
           title="Ratings"
-          hint="Review stars across all order items"
+          hint="Customer ratings across all order items"
         >
           {a.ratingDistribution.length === 0 ? (
             <p className="text-sm text-stone-400">
@@ -356,13 +357,11 @@ export default async function AdminAnalyticsPage() {
             </p>
           ) : (
             <BarList
-              items={[5, 4, 3, 2, 1].map((stars) => ({
-                label:
-                  '★'.repeat(stars) +
-                  '☆'.repeat(5 - stars),
+              items={[5, 4, 3, 2, 1].map((rating) => ({
+                label: <TriangleRating value={rating} size={10} />,
                 value:
                   a.ratingDistribution.find(
-                    (r) => r.stars === stars
+                    (r) => r.stars === rating
                   )?.count ?? 0,
               }))}
               formatValue={(v) => `${v}`}

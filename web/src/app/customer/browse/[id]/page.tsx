@@ -181,7 +181,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             {product.has_tutorial && (
               <section className="min-h-52 rounded-2xl border border-abaca-200 border-t-2 border-t-ochre-500 bg-white p-4 shadow-sm sm:p-5">
                 <h3 className="border-b border-ochre-500/50 pb-2 font-serif text-lg font-bold text-charcoal-900">
-                  Workshop Experience
+                  Workshop feedback
                 </h3>
                 <ReviewList reviews={workshopReviews} empty="No workshop comments yet." />
               </section>

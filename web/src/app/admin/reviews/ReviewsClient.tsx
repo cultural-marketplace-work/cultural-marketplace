@@ -2,6 +2,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import TriangleRating from '@/components/TriangleRating';
 
 interface Row {
   item_id: number;
@@ -160,7 +161,7 @@ export default function ReviewsClient({ initial }: { initial: Row[] }) {
             <p className="text-2xl font-bold text-[#3D3028]">
               {stats.average.toFixed(1)}
             </p>
-            <span className="text-lg text-[#B7791F]">★</span>
+            <TriangleRating value={stats.average} size={11} />
           </div>
           <p className="mt-1 text-xs text-[#8A8078]">
             Across {rows.filter((r) => r.rating > 0).length} rated reviews
@@ -281,12 +282,7 @@ export default function ReviewsClient({ initial }: { initial: Row[] }) {
                   </div>
 
                   <div className="mt-3 flex items-center gap-2">
-                    <span className="text-base tracking-wide text-[#B7791F]">
-                      {'★'.repeat(Math.max(0, Math.min(5, r.rating)))}
-                      <span className="text-[#D6D0C9]">
-                        {'☆'.repeat(5 - Math.max(0, Math.min(5, r.rating)))}
-                      </span>
-                    </span>
+                    <TriangleRating value={r.rating} />
                     <span className="text-xs font-semibold text-[#3D3028]">
                       {r.rating}/5
                     </span>

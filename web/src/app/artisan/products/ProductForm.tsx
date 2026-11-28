@@ -22,6 +22,7 @@ import type { Variation, TutorialDate } from '@/lib/types';
 import type { LocationData } from '@/components/MapPinPicker';
 import { LogoLoadingOverlay } from '@/components/LogoLoading';
 import { compressImage } from '@/lib/imageCompress';
+import ProductPhotoEditor from './ProductPhotoEditor';
 
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -216,7 +217,8 @@ export default function ProductForm({
     productId: number,
     file: File,
     kind: 'main' | 'gallery' | 'variation',
-    variationIndex?: number
+    variationIndex?: number,
+    imageFit?: Variation['image_fit']
   ): Promise<string> {
     const compressedFile = await compressImage(file, 1200, 1200, 0.8);
     if (compressedFile.size > MAX_UPLOAD_BYTES) {
@@ -228,6 +230,7 @@ export default function ProductForm({
     formData.append('kind', kind);
     if (kind === 'variation' && variationIndex != null) {
       formData.append('variationIndex', String(variationIndex));
+      formData.append('variationFit', imageFit ?? 'cover');
     }
     formData.append('file', compressedFile);
     const response = await fetch(`/api/artisan/products/${productId}/media`, {
@@ -253,7 +256,13 @@ export default function ProductForm({
       const photo = variationPhotoFiles[formIndex];
       if (!photo) continue;
 
-      const imagePath = await uploadProductPhoto(productId, photo, 'variation', variationIndex);
+      const imagePath = await uploadProductPhoto(
+        productId,
+        photo,
+        'variation',
+        variationIndex,
+        variations[formIndex]?.image_fit
+      );
       setVariations((current) => current.map((variation, index) => (
         index === formIndex ? { ...variation, image_path: imagePath } : variation
       )));
@@ -680,32 +689,24 @@ export default function ProductForm({
                     <label htmlFor={`variation-photo-${idx}`} className="block text-xs font-semibold text-stone-700">
                       Photo for this choice <span className="font-normal text-stone-500">(optional)</span>
                     </label>
-                    <input
-                      id={`variation-photo-${idx}`}
-                      className="input mt-1.5 min-h-11 bg-white text-sm"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      disabled={busy}
-                      onChange={(event) => {
-                        const file = event.currentTarget.files?.[0] ?? null;
-                        event.currentTarget.value = '';
-                        if (file && !ACCEPTED_IMAGE_TYPES.includes(file.type)) {
-                          setError('Choose a JPEG, PNG, or WebP photo for each variation.');
-                          return;
-                        }
-                        setError('');
-                        setVariationPhotoFiles((current) => current.map((item, index) => (
-                          index === idx ? file : item
-                        )));
-                      }}
-                    />
-                    <p className="mt-1 text-[11px] leading-5 text-stone-500">
-                      {variationPhotoFiles[idx]
-                        ? `${variationPhotoFiles[idx]?.name} will be added to the product gallery and shown when selected.`
-                        : v.image_path
-                          ? 'A photo is already saved for this choice. Select another to replace it.'
-                          : 'Customers will see this photo in the gallery when they choose this option.'}
-                    </p>
+                    <div className="mt-2">
+                      <ProductPhotoEditor
+                        inputId={`variation-photo-${idx}`}
+                        label={`${v.typeLabel || 'Option'} ${v.name || idx + 1}`}
+                        file={variationPhotoFiles[idx] ?? null}
+                        imageUrl={v.image_path}
+                        fit={v.image_fit ?? 'cover'}
+                        disabled={busy}
+                        onCropped={(file, fit) => {
+                          setVariationPhotoFiles((current) => current.map((item, index) => (
+                            index === idx ? file : item
+                          )));
+                          setVariations((current) => current.map((variation, index) => (
+                            index === idx ? { ...variation, image_fit: fit } : variation
+                          )));
+                        }}
+                      />
+                    </div>
                   </div>
 
                   <button
@@ -782,25 +783,50 @@ export default function ProductForm({
                 }}
               />
               <p className="mt-1.5 text-xs leading-5 text-stone-500">
-                The first photo you choose becomes the cover photo. Any remaining photos are added to the gallery.
+                The first photo becomes the cover and the rest are added to the gallery. Adjust each photo to crop it or keep the entire image visible.
               </p>
             </div>
             {galleryPhotos.length > 0 && (
-              <ul className="space-y-1.5">
+              <ul className="space-y-4">
                 {galleryPhotos.map((photo, index) => (
-                  <li key={`${photo.name}-${photo.lastModified}-${index}`} className="flex items-center justify-between gap-2 text-xs text-stone-600">
-                    <span className="truncate">{photo.name}</span>
-                    <button
-                      type="button"
-                      className="shrink-0 font-semibold text-crimson-700 hover:text-crimson-900"
+                  <li
+                    key={`${photo.name}-${photo.lastModified}-${index}`}
+                    className="rounded-xl border border-abaca-200/80 bg-canvas/40 p-3 sm:p-4"
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-stone-700">
+                          {index === 0 ? 'Cover photo' : `Gallery photo ${index + 1}`}
+                        </p>
+                        <p className="truncate text-[11px] text-stone-500">{photo.name}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-crimson-700 hover:bg-crimson-50 hover:text-crimson-900"
+                        disabled={busy}
+                        onClick={() => {
+                          setSaved(false);
+                          setGalleryPhotos((current) => current.filter((_, photoIndex) => photoIndex !== index));
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                    <ProductPhotoEditor
+                      inputId={`product-photo-${index}`}
+                      label={index === 0 ? 'cover' : `gallery ${index + 1}`}
+                      file={photo}
+                      fit="cover"
+                      fullPhotoMode="canvas"
                       disabled={busy}
-                      onClick={() => {
+                      onCropped={(updatedPhoto) => {
+                        if (!updatedPhoto) return;
                         setSaved(false);
-                        setGalleryPhotos((current) => current.filter((_, photoIndex) => photoIndex !== index));
+                        setGalleryPhotos((current) =>
+                          current.map((item, photoIndex) => photoIndex === index ? updatedPhoto : item),
+                        );
                       }}
-                    >
-                      Remove
-                    </button>
+                    />
                   </li>
                 ))}
               </ul>

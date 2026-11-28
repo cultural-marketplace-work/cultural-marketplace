@@ -17,8 +17,9 @@ export default function ProductGallery({
     [main, gallery]
   );
   const [active, setActive] = useState(0);
-  const { selectedImage } = useProductVariationImage();
+  const { selectedImage, selectedImageFit } = useProductVariationImage();
   const current = images[active] ?? null;
+  const currentFit = current === selectedImage ? selectedImageFit : 'cover';
 
   useEffect(() => {
     if (!selectedImage) {
@@ -32,7 +33,7 @@ export default function ProductGallery({
 
   if (images.length === 0) {
     return (
-      <div className="flex h-52 items-center justify-center rounded-xl border border-[#D6D0C9] bg-[#FFF5E4] text-6xl">
+      <div className="flex aspect-video items-center justify-center rounded-xl border border-[#D6D0C9] bg-[#FFF5E4] text-6xl">
         {hasTutorial ? '🧺' : '🧶'}
       </div>
     );
@@ -40,13 +41,13 @@ export default function ProductGallery({
 
   return (
     <div>
-      <div className="relative h-52 w-full overflow-hidden rounded-xl border border-[#D6D0C9] sm:h-56">
+      <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#D6D0C9] bg-canvas">
         <Image
           src={current as string}
           alt={name}
           fill
           sizes="(max-width: 768px) 100vw, 340px"
-          className="object-cover"
+          className={currentFit === 'contain' ? 'object-contain' : 'object-cover'}
           priority
         />
       </div>
