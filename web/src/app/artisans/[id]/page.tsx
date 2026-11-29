@@ -51,11 +51,10 @@ export default async function ArtisanProfilePage({ params }: { params: Promise<{
     </h1>
     {artisan.verification_status === 'approved' && (
       <CheckCircle2
-        size={22}
-        strokeWidth={2.5}
-        className="text-[#9E0000]"
-        aria-label="Verified artisan"
-        title="Verified artisan"
+         size={20}
+  strokeWidth={2}
+  className="text-[#9E0000]"
+  aria-label="Verified artisan"
       />
     )}
   </div>
