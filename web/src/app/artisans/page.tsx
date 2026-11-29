@@ -53,10 +53,9 @@ export default async function ArtisansPage() {
                 <div className="min-w-0 flex-1">
                   <CheckCircle2
                     size={20}
-                    strokeWidth={2.5}
+                    strokeWidth={2}
                     className="text-[#9E0000]"
                     aria-label="Verified artisan"
-                    title="Verified artisan"
                   />
 
                   <h2 className="mt-1 truncate font-sculpted text-base font-bold leading-tight text-charcoal-900 transition-colors group-hover:text-crimson-700">

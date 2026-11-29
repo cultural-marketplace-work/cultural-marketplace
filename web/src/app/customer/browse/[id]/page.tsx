@@ -150,7 +150,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
                   >
                     {artisan.name}
                     {artisan.verification_status === 'approved' && (
-                      <CheckCircle2 size={16} strokeWidth={2.5} className="text-[#9E0000]" aria-label="Verified artisan" title="Verified artisan" />
+                      <CheckCircle2 size={16} strokeWidth={2.5} className="text-[#9E0000]" aria-label="Verified artisan" />
                     )}
                   </Link>
                 </div>
