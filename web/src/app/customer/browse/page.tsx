@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
+import { ArrowRight, MapPin, X } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ProductCard from '@/components/ProductCard';
@@ -77,7 +78,8 @@ const artisanById = new Map(artisans.map((a) => [a.id, a]));
                   href="/customer/browse"
                   className="inline-flex h-9 items-center rounded-xl border border-stone-200 bg-stone-50 px-3 text-xs font-medium text-stone-600 transition hover:bg-stone-100"
                 >
-                  ✕ Reset Filters
+                  <X size={14} aria-hidden="true" />
+                  Reset Filters
                 </Link>
               )}
             </form>
@@ -132,7 +134,10 @@ const artisanById = new Map(artisans.map((a) => [a.id, a]));
                 {w.tutorial_description || w.description}
               </p>
               {w.tutorial_location && (
-                <p className="mt-2 text-[11px] text-stone-400">📍 {w.tutorial_location}</p>
+                <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-stone-400">
+                  <MapPin size={13} className="text-ochre-700" aria-hidden="true" />
+                  {w.tutorial_location}
+                </p>
               )}
 
               {artisan && (
@@ -165,8 +170,9 @@ const artisanById = new Map(artisans.map((a) => [a.id, a]));
                   ? 'FREE Workshop'
                   : `₱${Number(w.tutorial_price ?? w.price).toFixed(2)} / attendee`}
               </span>
-              <Link href={`/customer/browse/${w.id}`} className="text-xs font-semibold text-crimson-700 hover:underline">
-                Reserve Pass →
+              <Link href={`/customer/browse/${w.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-crimson-700 hover:underline">
+                Reserve Pass
+                <ArrowRight size={14} aria-hidden="true" />
               </Link>
             </div>
           </div>

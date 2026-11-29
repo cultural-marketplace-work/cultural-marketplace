@@ -88,7 +88,7 @@ export default async function ArtisanLayout({ children }: { children: React.Reac
           userName={artisan?.name ?? session.name}
           backLabel="Browse the Marketplace"
         />
-        <main className="min-w-0 flex-1 bg-canvas p-4 md:p-8">{children}</main>
+        <main className="min-w-0 flex-1 bg-canvas p-4 md:p-8 print:p-0">{children}</main>
       </ArtisanLanguageProvider>
     </div>
   );

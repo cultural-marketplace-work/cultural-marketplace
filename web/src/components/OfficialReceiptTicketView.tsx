@@ -1,4 +1,17 @@
 import Link from 'next/link';
+import {
+  ArrowLeft,
+  Banknote,
+  CalendarDays,
+  CheckCircle2,
+  CreditCard,
+  MapPin,
+  Navigation,
+  Package,
+  Palette,
+  Ticket,
+  UserRound,
+} from 'lucide-react';
 import type { Order, OrderItem } from '@/lib/types';
 import PrintReceiptButton from '@/app/order/success/[orderId]/PrintReceiptButton';
 import ExperienceMap from '@/app/customer/browse/[id]/ExperienceMap';
@@ -36,29 +49,32 @@ export default function OfficialReceiptTicketView({
   const hasWorkshop = workshopItems.length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 font-sans print:space-y-0">
       {/* 1. Header Navigation or Celebration Banner */}
       {showCelebration ? (
-        <div className="card p-6 text-center print:hidden border-brand-200 bg-gradient-to-b from-brand-50 to-white shadow-sm">
-          <div className="text-4xl"></div>
-          <h1 className="mt-2 font-serif text-2xl font-bold text-brand-900">
-            {hasWorkshop ? 'Booking & Order Confirmed!' : 'Order Placed Successfully!'}
+        <div className="card overflow-hidden border-abaca-200 border-t-4 border-t-crimson-700 bg-white p-6 text-center shadow-sm print:hidden sm:p-8">
+          <CheckCircle2 className="mx-auto h-12 w-12 text-ochre-600" aria-hidden="true" />
+          <p className="mt-3 text-xs font-bold uppercase tracking-[0.18em] text-ochre-700">
+            Order confirmation
+          </p>
+          <h1 className="mt-1 font-sans text-2xl font-bold text-charcoal-900 sm:text-3xl">
+            {hasWorkshop ? 'Booking and order confirmed' : 'Order confirmed successfully'}
           </h1>
-          <p className="mt-1 text-sm text-stone-600">
-            Thank you, <b>{customer.name}</b>. Your order details and official printable receipt & tickets are ready below.
+          <p className="mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-stone-600">
+            Thank you, <b className="text-charcoal-900">{customer.name}</b>. Your order details, printable receipt, and tickets are available below.
           </p>
 
-          <div className="mt-4 flex flex-wrap justify-center gap-3">
+          <div role="group" aria-label="Order actions" className="mt-5 flex min-w-0 flex-nowrap justify-start gap-2 overflow-x-auto pb-1 sm:justify-center">
             <PrintReceiptButton />
-            <Link className="btn-primary text-sm px-4 py-2" href="/customer/account/orders">
-              View My Orders →
+            <Link className="btn-primary min-h-10 shrink-0 whitespace-nowrap !px-3 !py-2 !text-xs" href="/customer/account/orders">
+              View My Orders
             </Link>
             {hasWorkshop && (
-              <Link className="btn-outline text-sm px-4 py-2 border-ochre-400 text-ochre-900 hover:bg-ochre-50 font-semibold" href="/customer/account/bookings">
-                View My Bookings →
+              <Link className="btn-outline min-h-10 shrink-0 whitespace-nowrap !border-ochre-400 !px-3 !py-2 !text-xs !font-semibold !text-ochre-900 hover:bg-ochre-50" href="/customer/account/bookings">
+                View My Bookings
               </Link>
             )}
-            <Link className="btn-outline text-sm px-4 py-2" href="/customer/browse">
+            <Link className="btn-outline min-h-10 shrink-0 whitespace-nowrap !px-3 !py-2 !text-xs" href="/customer/browse">
               Keep Shopping
             </Link>
           </div>
@@ -66,8 +82,9 @@ export default function OfficialReceiptTicketView({
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3 print:hidden border-b border-stone-200 pb-4">
           <div className="flex items-center gap-2 text-sm text-stone-600">
-            <Link href="/customer/account/orders" className="hover:text-brand-700 font-semibold transition">
-              ← My Orders
+            <Link href="/customer/account/orders" className="inline-flex items-center gap-1 font-semibold transition hover:text-brand-700">
+              <ArrowLeft size={14} aria-hidden="true" />
+              My Orders
             </Link>
             <span className="text-stone-300">/</span>
             {hasWorkshop && (
@@ -85,9 +102,9 @@ export default function OfficialReceiptTicketView({
       )}
 
       {/* 2. Official Customer Receipt */}
-      <div className="card p-5 sm:p-8 print:shadow-none print:border-none print:m-0 print:p-2 bg-white border border-abaca-300 shadow-md relative overflow-hidden">
+      <div className="card p-5 sm:p-8 print:break-inside-avoid print:shadow-none print:border-none print:m-0 print:p-2 bg-white border border-abaca-300 shadow-md relative overflow-hidden">
         {/* Receipt Header */}
-        <div className="flex flex-wrap items-start justify-between border-b-2 border-charcoal-900/10 pb-5 gap-4">
+        <div className="flex flex-wrap items-start justify-between border-b-2 border-charcoal-900/10 pb-5 gap-4 print:gap-2 print:pb-2">
           <div>
             {/* OFFICIAL LOGO + BRAND NAME */}
     <div className="flex items-center gap-2">
@@ -98,7 +115,7 @@ export default function OfficialReceiptTicketView({
       />
 
       <div className="flex min-w-0 flex-col justify-center leading-tight">
-        <h2 className="font-sculpted text-xl font-extrabold tracking-tight sm:text-2xl print:text-xl">
+        <h2 className="font-sans text-xl font-extrabold tracking-tight sm:text-2xl print:text-xl">
           <span className="text-[#8B0000]">Cultural</span>{' '}
           <span className="text-[#FFA500]">Marketplace</span>
         </h2>
@@ -127,7 +144,7 @@ export default function OfficialReceiptTicketView({
         </div>
 
         {/* Customer & Billing / Delivery Info */}
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 py-5 border-b border-stone-200 text-sm">
+        <div className="grid grid-cols-1 gap-6 py-5 text-sm border-b border-stone-200 print:grid-cols-2 print:gap-3 print:py-2 print:text-[10px] sm:grid-cols-2">
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-stone-400">
               Billed To:
@@ -136,7 +153,10 @@ export default function OfficialReceiptTicketView({
             <p className="text-xs text-stone-500">{customer.email}</p>
             {order.shipping_address ? (
               <div className="mt-2 text-xs text-stone-600 whitespace-pre-line bg-stone-50 p-2.5 rounded-lg border border-stone-200">
-                <p className="font-semibold text-stone-700">📦 Delivery Address:</p>
+                <p className="flex items-center gap-1 font-semibold text-stone-700">
+                  <Package size={14} className="text-ochre-700" aria-hidden="true" />
+                  Delivery Address:
+                </p>
                 {order.shipping_address}
               </div>
             ) : (
@@ -150,8 +170,13 @@ export default function OfficialReceiptTicketView({
             <h3 className="text-xs font-bold uppercase tracking-wider text-stone-400">
               Payment & Fulfillment:
             </h3>
-            <p className="mt-1 font-semibold text-stone-800">
-              {order.payment_method === 'gcash' ? '📱 GCash Digital Payment' : '💵 Cash on Delivery'}
+            <p className="mt-1 inline-flex items-center gap-1.5 font-semibold text-stone-800">
+              {order.payment_method === 'gcash' ? (
+                <CreditCard size={15} className="text-ochre-700" aria-hidden="true" />
+              ) : (
+                <Banknote size={15} className="text-ochre-700" aria-hidden="true" />
+              )}
+              {order.payment_method === 'gcash' ? 'GCash Digital Payment' : 'Cash on Delivery'}
             </p>
             <p className="text-xs text-stone-600 mt-0.5">
               Status: <span className="font-bold uppercase text-ochre-800">{order.status.replace(/_/g, ' ')}</span>
@@ -170,19 +195,19 @@ export default function OfficialReceiptTicketView({
         </div>
 
         {/* Itemized Table */}
-        <div className="py-5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-stone-400 mb-3">
+        <div className="py-5 print:py-2">
+          <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-stone-400 print:mb-1">
             Itemized Purchase Summary
           </h3>
           <div className="overflow-x-auto touch-scroll -mx-1 sm:mx-0 [scrollbar-width:thin]">
-            <table className="w-full min-w-[500px] sm:min-w-0 text-left text-sm border-collapse">
+            <table className="w-full min-w-[500px] border-collapse text-left text-sm print:min-w-0 print:text-[9px] sm:min-w-0">
               <thead>
                 <tr className="border-b border-stone-200 text-xs font-semibold text-stone-500 uppercase">
-                  <th className="py-2.5">Item / Description</th>
-                  <th className="py-2.5 text-center">Type</th>
-                  <th className="py-2.5 text-center">Qty</th>
-                  <th className="py-2.5 text-right">Price</th>
-                  <th className="py-2.5 text-right">Total</th>
+                  <th className="py-2.5 print:py-1">Item / Description</th>
+                  <th className="py-2.5 text-center print:py-1">Type</th>
+                  <th className="py-2.5 text-center print:py-1">Qty</th>
+                  <th className="py-2.5 text-right print:py-1">Price</th>
+                  <th className="py-2.5 text-right print:py-1">Total</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
@@ -191,27 +216,40 @@ export default function OfficialReceiptTicketView({
                   const isWorkshop = i.purchase_type === 'workshop';
                   return (
                     <tr key={i.id} className="align-top">
-                      <td className="py-3">
+                      <td className="py-3 print:py-1">
                         <p className="font-semibold text-stone-800">{i.product_name}</p>
                         {i.selected_variant && (
                           <p className="text-xs text-stone-500 mt-0.5">
-                            🎨 Selected Variation: <span className="font-medium text-stone-700">{i.selected_variant}</span>
+                            <Palette size={13} className="mr-1 inline-block text-ochre-700" aria-hidden="true" />
+                            Selected Variation: <span className="font-medium text-stone-700">{i.selected_variant}</span>
                           </p>
                         )}
                         {isWorkshop && (
                           <div className="mt-1 space-y-0.5 text-xs text-charcoal-900 bg-ochre-50/80 p-2.5 rounded-lg border border-ochre-200/80">
                             {i.ticket_code && (
-                              <p className="font-mono font-bold text-crimson-700">🎟️ Admission Ticket: {i.ticket_code}</p>
+                              <p className="flex items-center gap-1 font-sans font-bold text-crimson-700">
+                                <Ticket size={14} aria-hidden="true" />
+                                Admission Ticket: <span className="font-mono">{i.ticket_code}</span>
+                              </p>
                             )}
                             {i.selected_session && (
                               <p>
-                                📅 Session: {i.selected_session.date} ({i.selected_session.time_start}–{i.selected_session.time_end})
-                                {i.selected_session.location ? ` · 📍 ${i.selected_session.location}` : ''}
+                                <CalendarDays size={13} className="mr-1 inline-block text-ochre-700" aria-hidden="true" />
+                                Session: {i.selected_session.date} ({i.selected_session.time_start}–{i.selected_session.time_end})
+                                {i.selected_session.location && (
+                                  <span className="ml-1 inline-flex items-center gap-1">
+                                    <MapPin size={13} className="text-ochre-700" aria-hidden="true" />
+                                    {i.selected_session.location}
+                                  </span>
+                                )}
                               </p>
                             )}
                             {i.attendee_name && (
                               <div className="pt-0.5 flex items-center gap-1.5 flex-wrap">
-                                <span className="text-stone-500">👤 Attendee(s):</span>
+                                <span className="inline-flex items-center gap-1 text-stone-500">
+                                  <UserRound size={13} aria-hidden="true" />
+                                  Attendee(s):
+                                </span>
                                 {i.attendee_name.includes(',') ? (
                                   <span className="inline-flex flex-wrap gap-1 align-middle">
                                     {i.attendee_name.split(',').map((name, idx) => (
@@ -233,18 +271,18 @@ export default function OfficialReceiptTicketView({
                           </div>
                         )}
                       </td>
-                      <td className="py-3 text-center text-xs text-stone-600">
+                      <td className="py-3 text-center text-xs text-stone-600 print:py-1 print:text-[9px]">
                         {isWorkshop ? (
                           <span className="badge bg-ochre-100 text-ochre-900 border border-ochre-300 font-semibold">Workshop</span>
                         ) : (
                           <span className="badge bg-stone-100 text-stone-700">Craft</span>
                         )}
                       </td>
-                      <td className="py-3 text-center text-stone-700">{i.quantity}</td>
-                      <td className="py-3 text-right text-stone-700 font-mono">
+                      <td className="py-3 text-center text-stone-700 print:py-1">{i.quantity}</td>
+                      <td className="py-3 text-right text-stone-700 font-sans print:py-1">
                         ₱{Number(i.price).toFixed(2)}
                       </td>
-                      <td className="py-3 text-right font-bold text-stone-900 font-mono">
+                      <td className="py-3 text-right font-bold text-stone-900 font-sans print:py-1">
                         ₱{itemTotal.toFixed(2)}
                       </td>
                     </tr>
@@ -256,11 +294,11 @@ export default function OfficialReceiptTicketView({
         </div>
 
         {/* Totals Section */}
-        <div className="border-t-2 border-stone-200 pt-4 flex justify-end">
-          <div className="w-72 space-y-2 text-sm">
+        <div className="flex justify-end border-t-2 border-stone-200 pt-4 print:pt-2">
+          <div className="w-72 space-y-2 text-sm print:space-y-1 print:text-xs">
             <div className="flex justify-between text-stone-600">
               <span>Subtotal:</span>
-              <span className="font-mono">₱{Number(order.total_amount).toFixed(2)}</span>
+              <span className="font-sans">₱{Number(order.total_amount).toFixed(2)}</span>
             </div>
             <div className="flex justify-between text-stone-600">
               <span>Shipping / Booking Fee:</span>
@@ -268,33 +306,20 @@ export default function OfficialReceiptTicketView({
             </div>
             <div className="border-t border-abaca-200 pt-2 flex justify-between text-base font-bold text-charcoal-900">
               <span>Grand Total:</span>
-              <span className="font-mono text-xl text-crimson-700">₱{Number(order.total_amount).toFixed(2)}</span>
+              <span className="font-sans text-xl text-crimson-700">₱{Number(order.total_amount).toFixed(2)}</span>
             </div>
           </div>
         </div>
 
-        {/* Cultural Heritage Authenticity Seal */}
-        <div className="mt-8 rounded-2xl border border-ochre-300 bg-ochre-50/70 p-5 text-center text-xs text-charcoal-900 space-y-1">
-          <div className="flex items-center justify-center gap-2 font-sculpted font-bold text-sm text-charcoal-900">
-            <span>🛡️</span>
-            <span>Cultural Heritage Authenticity Seal</span>
-          </div>
-          <p className="font-bold text-ochre-900">
-            ✔ Certified Authentic Agusan del Sur Handicraft & Indigenous Cultural Heritage
-          </p>
-          <p className="text-[11px] text-stone-500">
-            Official receipt issued by the Cultural Marketplace Registry. Supporting indigenous artisans & preservation of ancestral arts.
-          </p>
-        </div>
       </div>
 
       {/* 3. Official Admission Ticket Pass (If Order contains Workshop / Experience) */}
       {hasWorkshop && (
-        <div className="space-y-4">
+        <div className="space-y-4 print:hidden">
           <div className="flex items-center justify-between border-b border-stone-200 pb-2">
             <div>
-              <h2 className="font-sculpted text-xl font-bold text-charcoal-900 flex items-center gap-2">
-                <span></span>
+              <h2 className="flex items-center gap-2 font-sans text-xl font-bold text-charcoal-900">
+                <Ticket size={20} className="text-ochre-700" aria-hidden="true" />
                 <span>Official Workshop Admission Tickets</span>
               </h2>
               <p className="text-xs text-stone-500">
@@ -320,12 +345,12 @@ export default function OfficialReceiptTicketView({
                 {/* Ticket Top Ribbon */}
                 <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-charcoal-950 via-crimson-900 to-charcoal-900 px-6 py-3.5 text-white">
                   <div className="flex items-center gap-2">
-                    <span className="text-lg"></span>
+                    <Ticket size={20} className="text-ochre-300" aria-hidden="true" />
                     <div>
                       <p className="text-[11px] font-bold uppercase tracking-wider text-ochre-300">
                         Cultural Heritage Masterclass Admission Pass
                       </p>
-                      <p className="font-sculpted text-base font-bold text-white">
+                      <p className="font-sans text-base font-bold text-white">
                         {item.product_name}
                       </p>
                     </div>
@@ -344,9 +369,10 @@ export default function OfficialReceiptTicketView({
                     {/* Session Schedule */}
                     <div className="rounded-xl bg-stone-50 p-3.5 border border-stone-200">
                       <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500">
-                        📅 Scheduled Date & Time
+                        <CalendarDays size={13} className="mr-1 inline-block text-ochre-700" aria-hidden="true" />
+                        Scheduled Date & Time
                       </p>
-                      <p className="mt-1 font-serif text-base font-bold text-stone-800">
+                      <p className="mt-1 font-sans text-base font-bold text-stone-800">
                         {item.selected_session?.date || 'Confirmed Reservation'}
                       </p>
                       {item.selected_session?.time_start && (
@@ -359,7 +385,8 @@ export default function OfficialReceiptTicketView({
                     {/* Venue Studio */}
                     <div className="rounded-xl bg-stone-50 p-3.5 border border-stone-200">
                       <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500">
-                        📍 Studio Venue Location
+                        <MapPin size={13} className="mr-1 inline-block text-ochre-700" aria-hidden="true" />
+                        Studio Venue Location
                       </p>
                       <p className="mt-1 font-semibold text-stone-800 text-sm line-clamp-2">
                         {venue}
@@ -401,13 +428,14 @@ export default function OfficialReceiptTicketView({
                         <div className="flex flex-wrap gap-1.5 pt-1">
                           {item.attendee_name.split(',').map((name, i) => (
                             <span key={i} className="inline-flex items-center gap-1 rounded-md bg-stone-100 px-2 py-0.5 text-xs font-bold text-stone-800 border border-stone-200">
-                              <span>👤</span> {name.trim()}
+                              <UserRound size={13} className="text-ochre-700" aria-hidden="true" />
+                              {name.trim()}
                             </span>
                           ))}
                         </div>
                       ) : (
                         <p className="font-bold text-stone-900 text-base flex items-center gap-2">
-                          <span>👤</span>
+                          <UserRound size={15} className="text-ochre-700" aria-hidden="true" />
                           <span>{item.attendee_name || customer.name}</span>
                           {item.selected_variant && (
                             <span className="text-xs font-normal text-stone-500">
@@ -425,18 +453,22 @@ export default function OfficialReceiptTicketView({
                       <p className="text-xs text-stone-500 uppercase tracking-wider font-semibold">
                         Total Passes
                       </p>
-                      <p className="font-mono text-lg font-bold text-charcoal-900">
+                      <p className="font-sans text-lg font-bold text-charcoal-900">
                         {item.quantity} seat{item.quantity > 1 ? 's' : ''}
                       </p>
-                      <p className="text-xs text-ochre-800 font-bold">✔ Admission Confirmed</p>
+                      <p className="inline-flex items-center gap-1 text-xs font-bold text-ochre-800">
+                        <CheckCircle2 size={13} aria-hidden="true" />
+                        Admission Confirmed
+                      </p>
                     </div>
                   </div>
 
                   {/* Live Venue Map Pathfinding (Screen only) */}
                   <div className="print:hidden space-y-2 pt-1">
                     <div className="flex items-center justify-between">
-                      <p className="text-xs font-bold text-stone-700 uppercase tracking-wide flex items-center gap-1.5">
-                        <span>🧭</span> Live Studio Pathfinding & GPS Navigation
+                      <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-stone-700">
+                        <Navigation size={14} className="text-ochre-700" aria-hidden="true" />
+                        Live Studio Pathfinding & GPS Navigation
                       </p>
                       <span className="text-[11px] text-stone-400">Agusan del Sur Interactive Map</span>
                     </div>

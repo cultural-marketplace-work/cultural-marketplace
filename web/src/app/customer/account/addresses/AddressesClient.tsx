@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { X } from 'lucide-react';
 
 interface Row {
   id: number; label: string; full_name: string | null; phone: string | null;
@@ -49,9 +50,9 @@ export default function AddressesClient({ initial }: { initial: Row[] }) {
                   Set default
                 </button>
               )}
-              <button className="rounded-lg px-2 py-1 text-stone-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50" disabled={busy}
+              <button aria-label={`Delete ${a.label} address`} className="rounded-lg px-2 py-1 text-stone-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50" disabled={busy}
                 onClick={async () => { await call({ action: 'delete', id: a.id }); setRows((rs) => rs.filter((r) => r.id !== a.id)); }}>
-                ✕
+                <X size={16} aria-hidden="true" />
               </button>
             </div>
           </div>

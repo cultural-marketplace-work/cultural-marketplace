@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { ArrowLeft, ShoppingBasket } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import { getSession } from '@/lib/auth';
@@ -91,21 +92,23 @@ export default async function CheckoutPage({
             </p>
           </div>
           <Link href="/cart" className="text-xs font-semibold text-crimson-700 hover:underline">
-            ← Return to Basket
+            <ArrowLeft size={14} aria-hidden="true" />
+            Return to Basket
           </Link>
         </div>
 
         {items.length === 0 ? (
           <div className="my-12 rounded-3xl border border-abaca-200 bg-white p-10 text-center shadow-xs max-w-md mx-auto">
-            <div className="text-4xl mb-3">🧺</div>
+            <ShoppingBasket className="mx-auto mb-3 h-10 w-10 text-[#C5832B]" aria-hidden="true" />
             <h2 className="font-sculpted text-lg font-bold text-charcoal-900">
               No items selected for exchange
             </h2>
             <p className="mt-2 text-xs text-stone-500">
               Please choose at least one handcrafted item or workshop pass in your artisan basket.
             </p>
-            <Link className="btn-primary mt-6 text-xs px-5 py-2.5 font-semibold inline-flex" href="/cart">
-              ← Return to Artisan Basket
+            <Link className="btn-primary mt-6 inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-semibold" href="/cart">
+              <ArrowLeft size={14} aria-hidden="true" />
+              Return to Artisan Basket
             </Link>
           </div>
         ) : (

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { CheckCircle2, Leaf } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import { listApprovedArtisans } from '@/lib/db';
@@ -50,9 +51,12 @@ export default async function ArtisansPage() {
                 )}
 
                 <div className="min-w-0 flex-1">
-                  <span className="inline-block rounded bg-[#9E0000] px-2 py-0.5 text-[9px] font-semibold text-white">
-                    Verified Artisan
-                  </span>
+                  <CheckCircle2
+                    size={20}
+                    strokeWidth={2}
+                    className="text-[#9E0000]"
+                    aria-label="Verified artisan"
+                  />
 
                   <h2 className="mt-1 truncate font-sculpted text-base font-bold leading-tight text-charcoal-900 transition-colors group-hover:text-crimson-700">
                     {a.business_name || a.name}
@@ -84,7 +88,7 @@ export default async function ArtisansPage() {
 
         {artisans.length === 0 && (
           <div className="my-16 rounded-3xl border border-dashed border-abaca-300 bg-white/60 p-12 text-center max-w-md mx-auto">
-            <p className="text-4xl mb-3">🌿</p>
+            <Leaf className="mx-auto mb-3 h-9 w-9 text-ochre-600" aria-hidden="true" />
             <h3 className="font-sculpted text-lg font-bold text-charcoal-900">
               No registered artisans yet
             </h3>

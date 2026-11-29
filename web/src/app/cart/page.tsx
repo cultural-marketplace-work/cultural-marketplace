@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { ShoppingBasket } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import { getSession } from '@/lib/auth';
@@ -17,8 +18,8 @@ export default async function CartPage() {
         <Header />
         <main className="mx-auto max-w-2xl px-4 py-20 text-center flex-1 flex flex-col justify-center">
           <div className="rounded-3xl border border-abaca-200 bg-white p-8 shadow-xs">
-            <p className="text-3xl mb-2">🧺</p>
-            <h1 className="font-sculpted text-xl font-bold text-charcoal-900">Customer Basket Notice</h1>
+            <ShoppingBasket className="mx-auto mb-2 h-8 w-8 text-[#C5832B]" aria-hidden="true" />
+            <h1 className="font-sans text-xl font-bold text-charcoal-900">Customer Basket Notice</h1>
             <p className="mt-2 text-xs text-stone-600">The artisan basket is exclusively available for customer accounts.</p>
             <Link className="btn-primary mt-5 text-xs px-4 py-2" href="/">Back to Storefront</Link>
           </div>
@@ -47,14 +48,14 @@ export default async function CartPage() {
 
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="font-sculpted text-2xl sm:text-3xl font-bold text-charcoal-900">
-                Your Basket
+              <h1 className="font-sans text-2xl sm:text-3xl font-bold text-charcoal-900">
+                My Basket
               </h1>
               <p className="mt-1 text-xs sm:text-sm text-stone-600">
                 Review your handcrafted selections and workshop passes before completing the secure exchange.
               </p>
             </div>
-            <div className="text-2xl text-ochre-600 hidden sm:block">🧺</div>
+            <ShoppingBasket className="hidden h-7 w-7 text-ochre-600 sm:block" aria-hidden="true" />
           </div>
         </div>
 

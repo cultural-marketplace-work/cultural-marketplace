@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   AlertCircle,
   ArrowUpRight,
@@ -11,6 +12,7 @@ import {
   Clock3,
   MapPin,
   Plus,
+  Printer,
   Save,
   Search,
   Trash2,
@@ -20,11 +22,14 @@ import {
 interface ExperienceAttendee {
   order_item_id: number;
   attendee_name: string | null;
+  attendee_contact: string | null;
+  attendee_for?: string | null;
   customer_name: string;
+  customer_phone: string | null;
   quantity: number;
   status: string;
   ticket_code: string | null;
-  selected_session: { date: string; time_start: string; time_end: string } | null;
+  selected_session: { date: string; time_start: string; time_end: string; location?: string } | null;
 }
 
 export interface ExperienceRow {
@@ -44,13 +49,23 @@ export interface ExperienceRow {
 
 type Filter = 'all' | 'needs_dates' | 'sold_out';
 
-export default function ExperiencesClient({ initial }: { initial: ExperienceRow[] }) {
+export default function ExperiencesClient({
+  initial,
+  artisanName,
+}: {
+  initial: ExperienceRow[];
+  artisanName: string;
+}) {
   const [rows, setRows] = useState(initial);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [saveStatus, setSaveStatus] = useState<Record<number, { type: 'success' | 'error'; message: string }>>({});
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [expandedAttendees, setExpandedAttendees] = useState<Record<string, boolean>>({});
+  const [printSelection, setPrintSelection] = useState<{
+    workshopId: number;
+    session: ExperienceRow['dates'][number] | null;
+  } | null>(null);
 
   const summary = useMemo(() => ({
     workshops: rows.length,
@@ -121,8 +136,28 @@ export default function ExperiencesClient({ initial }: { initial: ExperienceRow[
     updateRowDates(row.id, [...row.dates, newSession]);
   }
 
+  function printRoster(workshopId: number, session?: ExperienceRow['dates'][number]) {
+    window.addEventListener('afterprint', () => setPrintSelection(null), { once: true });
+    flushSync(() => setPrintSelection({ workshopId, session: session ?? null }));
+    window.print();
+  }
+
+  const printRow = rows.find((row) => row.id === printSelection?.workshopId);
+  const printSession = printSelection?.session ?? null;
+  const printAttendees = printRow
+    ? printRow.attendees.filter((attendee) => (
+        !printSession
+        || (
+          attendee.selected_session?.date === printSession.date
+          && attendee.selected_session.time_start === printSession.time_start
+          && attendee.selected_session.time_end === printSession.time_end
+        )
+      ))
+    : [];
+
   return (
-    <div className="space-y-6">
+    <>
+    <div className="space-y-6 print:hidden">
       <section aria-label="Workshop overview" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           { key: 'all' as const, label: 'Workshops', value: summary.workshops, note: 'Open to learners', Icon: BookOpen },
@@ -222,6 +257,16 @@ export default function ExperiencesClient({ initial }: { initial: ExperienceRow[
               </div>
 
               <div className="flex flex-wrap gap-2 lg:justify-end">
+                <button
+                  type="button"
+                  className="btn-outline min-h-10 px-3 text-xs"
+                  onClick={() => printRoster(row.id)}
+                  disabled={row.attendees.length === 0}
+                  title={row.attendees.length === 0 ? 'No attendees to print' : 'Print attendee list for this workshop'}
+                >
+                  <Printer size={14} aria-hidden="true" />
+                  Print attendee list
+                </button>
                 <Link href={`/artisan/tutorial-attendees/${row.id}`} className="btn-outline min-h-10 px-3 text-xs">
                   <Users size={14} aria-hidden="true" />
                   Attendees ({row.booked_count})
@@ -389,13 +434,25 @@ export default function ExperiencesClient({ initial }: { initial: ExperienceRow[
                             <p className="text-xs text-stone-500">
                               {sessionSeats} {sessionSeats === 1 ? 'seat' : 'seats'} reserved for this session
                             </p>
-                            <Link
-                              className="btn-outline min-h-9 px-3 text-xs"
-                              href={`/artisan/tutorial-attendees/${row.id}?date=${encodeURIComponent(date.date)}&start=${encodeURIComponent(date.time_start)}&end=${encodeURIComponent(date.time_end)}`}
-                            >
-                              <Users size={14} aria-hidden="true" />
-                              View attendees ({sessionSeats})
-                            </Link>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Link
+                                className="btn-outline min-h-9 px-3 text-xs"
+                                href={`/artisan/tutorial-attendees/${row.id}?date=${encodeURIComponent(date.date)}&start=${encodeURIComponent(date.time_start)}&end=${encodeURIComponent(date.time_end)}`}
+                              >
+                                <Users size={14} aria-hidden="true" />
+                                View attendees ({sessionSeats})
+                              </Link>
+                              <button
+                                type="button"
+                                className="btn-outline min-h-9 px-3 text-xs"
+                                onClick={() => printRoster(row.id, date)}
+                                disabled={sessionAttendees.length === 0}
+                                title={sessionAttendees.length === 0 ? 'No attendees to print for this session' : 'Print attendees for this session'}
+                              >
+                                <Printer size={14} aria-hidden="true" />
+                                Print roster
+                              </button>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -515,5 +572,80 @@ export default function ExperiencesClient({ initial }: { initial: ExperienceRow[
         </div>
       )}
     </div>
+    <div className="hidden print:block font-sans text-black">
+      {printRow && printSelection && (
+        <section className="p-6 print:p-0">
+          <header className="border-b-2 border-stone-800 pb-3">
+            <div className="mb-2 flex items-center gap-2">
+              <img
+                src="/images/cultural-marketplace-logo.png"
+                alt="Cultural Marketplace Logo"
+                className="h-10 w-auto max-w-[48px] object-contain print:h-9"
+              />
+              <div className="flex min-w-0 flex-col justify-center leading-tight">
+                <p className="font-sans text-xl font-extrabold tracking-tight print:text-xl">
+                  <span className="text-[#8B0000]">Cultural</span>{' '}
+                  <span className="text-[#FFA500]">Marketplace</span>
+                </p>
+                <p className="mt-0.5 text-[8px] font-bold leading-tight text-[#B00000]">
+                  Agusan del Sur Indigenous Crafts and Experiences
+                </p>
+              </div>
+            </div>
+            <p className="mt-1 text-xs font-semibold text-stone-700">Artisan: {artisanName}</p>
+            <p className="mt-2 text-xs font-medium text-ochre-800">Preserving Cultural Heritage · Agusan del Sur, Philippines</p>
+            <p className="mt-2 text-[10px] font-bold uppercase tracking-wide text-stone-600">Workshop attendee roster</p>
+            <h1 className="mt-1 text-xl font-bold">{printRow.name}</h1>
+            <p className="mt-1 text-xs text-stone-700">
+              {printSession
+                ? `${printSession.date} · ${printSession.time_start}–${printSession.time_end}`
+                : 'All scheduled sessions'}
+              {' · '}
+              {printSession?.location || printRow.location || 'Venue not specified'}
+            </p>
+            <p className="mt-1 text-xs text-stone-600">
+              {printAttendees.length} {printAttendees.length === 1 ? 'booking' : 'bookings'}
+              {' · '}Printed {new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+            </p>
+          </header>
+          <table className="mt-4 w-full table-fixed border-collapse text-left text-[9px]">
+            <thead>
+              <tr className="border-b border-stone-400 text-[8px] font-bold uppercase text-stone-700">
+                <th className="w-[12%] py-2 pr-1">Ticket</th>
+                <th className="w-[18%] py-2 pr-1">Attendee</th>
+                <th className="w-[14%] py-2 pr-1">Booked by</th>
+                <th className="w-[14%] py-2 pr-1">Contact</th>
+                <th className="w-[18%] py-2 pr-1">Session</th>
+                <th className="w-[6%] py-2 pr-1 text-center">Seats</th>
+                <th className="w-[9%] py-2 pr-1">Status</th>
+                <th className="w-[9%] py-2">Check-in</th>
+              </tr>
+            </thead>
+            <tbody>
+              {printAttendees.map((attendee) => (
+                <tr key={attendee.order_item_id} className="break-inside-avoid border-b border-stone-200 align-top">
+                  <td className="py-2 pr-1 font-mono">{attendee.ticket_code || '—'}</td>
+                  <td className="py-2 pr-1 font-semibold">
+                    {attendee.attendee_name || attendee.customer_name}
+                    {attendee.attendee_for === 'others' && <span className="block font-normal text-stone-600">Guest / group</span>}
+                  </td>
+                  <td className="py-2 pr-1">{attendee.customer_name}</td>
+                  <td className="py-2 pr-1">{attendee.attendee_contact || attendee.customer_phone || '—'}</td>
+                  <td className="py-2 pr-1">
+                    {attendee.selected_session
+                      ? `${attendee.selected_session.date} · ${attendee.selected_session.time_start}–${attendee.selected_session.time_end}`
+                      : 'Session not assigned'}
+                  </td>
+                  <td className="py-2 pr-1 text-center">{attendee.quantity}</td>
+                  <td className="py-2 pr-1 capitalize">{attendee.status.replace(/_/g, ' ')}</td>
+                  <td className="py-2"><span className="block h-5 border-b border-stone-400" /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </div>
+    </>
   );
 }

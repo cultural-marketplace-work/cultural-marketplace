@@ -10,7 +10,7 @@ export default function DesktopNavigation({ links }: { links: NavLink[] }) {
   return (
     <nav
       aria-label="Main navigation"
-      className="hidden items-center gap-4 text-sm xl:flex"
+      className="hidden items-center gap-4 text-sm lg:flex"
     >
       {links.map((link) => {
         const active = isActiveNavLink(pathname, link.href);

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
@@ -6,6 +7,9 @@ import { getOrder, getOrderItems, getProduct, getArtisan, getUser } from '@/lib/
 import OfficialReceiptTicketView from '@/components/OfficialReceiptTicketView';
 
 export const dynamic = 'force-dynamic';
+export const metadata: Metadata = {
+  title: 'Order Receipt',
+};
 
 export default async function OrderSuccessPage({ params }: { params: Promise<{ orderId: string }> }) {
   const session = await getSession();
@@ -53,7 +57,7 @@ export default async function OrderSuccessPage({ params }: { params: Promise<{ o
         <Header />
       </div>
 
-      <main className="mx-auto max-w-3xl px-4 py-10 print:p-0 print:max-w-none">
+      <main className="mx-auto w-full max-w-4xl bg-canvas px-4 py-8 font-sans sm:py-10 print:max-w-none print:p-0">
         <OfficialReceiptTicketView
           order={order}
           items={items}

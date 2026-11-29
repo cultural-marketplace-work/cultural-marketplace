@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ArrowRight, Info, MapPin, UserRound, UsersRound } from 'lucide-react';
 
 export interface CheckoutItem {
   cart_item_id: number;
@@ -165,7 +166,7 @@ export default function CheckoutClient({
           <div className="card p-5 space-y-4 border-2 border-brand-200 shadow-xs">
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xl">📍</span>
+                <MapPin className="h-5 w-5 text-brand-700" aria-hidden="true" />
                 <h2 className="font-serif text-lg font-bold text-brand-900">
                   Choose Delivery Address
                 </h2>
@@ -221,7 +222,8 @@ export default function CheckoutClient({
                         </p>
                         {a.landmark && (
                           <p className="mt-0.5 text-xs text-stone-500">
-                            📍 Landmark: {a.landmark}
+                            <MapPin className="mr-1 inline-block h-3.5 w-3.5 text-brand-700" aria-hidden="true" />
+                            Landmark: {a.landmark}
                           </p>
                         )}
                       </div>
@@ -344,7 +346,8 @@ export default function CheckoutClient({
             {items.some((i) => i.attendee_name) && (
               <div className="rounded-lg bg-ochre-50/80 p-3 text-xs text-charcoal-900 border border-ochre-200/80 space-y-1">
                 <p className="font-bold flex items-center gap-1.5">
-                  <span>👥</span> Registered Workshop Attendees:
+                  <UsersRound className="h-4 w-4 text-ochre-700" aria-hidden="true" />
+                  Registered Workshop Attendees:
                 </p>
                 <div className="space-y-0.5 pl-5">
                   {items.filter((i) => i.attendee_name).map((i) => (
@@ -458,7 +461,8 @@ export default function CheckoutClient({
 
           {total > 0 && hasWorkshop && (
             <p className="rounded-lg bg-ochre-50 border border-ochre-200 px-3 py-2 text-xs text-ochre-900 font-medium">
-              📌 Workshop session bookings require advance payment via GCash.
+              <Info className="mr-1 inline-block h-4 w-4 align-text-bottom" aria-hidden="true" />
+              Workshop session bookings require advance payment via GCash.
             </p>
           )}
         </div>
@@ -486,7 +490,10 @@ export default function CheckoutClient({
                   )}
                   {i.attendee_name && (
                     <div className="text-xs text-charcoal-800 font-medium flex items-center gap-1.5 flex-wrap">
-                      <span>👤 Attendee(s): {i.attendee_name}</span>
+                      <span className="inline-flex items-center gap-1">
+                        <UserRound size={13} aria-hidden="true" />
+                        Attendee(s): {i.attendee_name}
+                      </span>
                       {i.attendee_for === 'others' && (
                         <span className="rounded-full bg-ochre-100 border border-ochre-300 px-1.5 py-0.2 text-[10px] font-semibold text-ochre-900">
                           Guest / Group
@@ -535,17 +542,18 @@ export default function CheckoutClient({
           {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
           <button
-            className="btn-primary w-full py-3 font-bold text-base shadow-md"
+            className="btn-primary flex w-full items-center justify-center gap-2 py-3 text-base font-bold shadow-md"
             disabled={busy}
             onClick={placeOrder}
           >
             {busy
               ? 'Placing order…'
               : total === 0
-              ? 'Confirm Free Workshop Booking →'
+              ? 'Confirm Free Workshop Booking'
               : method === 'gcash'
-              ? 'Place Order & Pay with GCash →'
-              : 'Place Order (Cash on Delivery) →'}
+              ? 'Place Order & Pay with GCash'
+              : 'Place Order (Cash on Delivery)'}
+            {!busy && <ArrowRight size={16} aria-hidden="true" />}
           </button>
 
           <p className="text-center text-xs text-stone-400">
