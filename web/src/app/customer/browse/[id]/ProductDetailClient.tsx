@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/components/Toast';
 import type { Product, TutorialDate } from '@/lib/types';
+import { normalizeTutorialLearningOutcomes } from '@/lib/tutorialLearningOutcomes';
 import { useProductVariationImage } from './ProductVariationImageContext';
 import ExperienceMap from './ExperienceMap';
 
@@ -110,6 +111,11 @@ export default function ProductDetailClient({
   const [attendeeDraft, setAttendeeDraft] = useState<string[]>([]);
   const [attendeeNamesConfirmed, setAttendeeNamesConfirmed] = useState(false);
   const [attendeeDialogOpen, setAttendeeDialogOpen] = useState(false);
+  const [venueMap, setVenueMap] = useState<{
+    name: string;
+    lat: number | null;
+    lng: number | null;
+  } | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -136,12 +142,24 @@ export default function ProductDetailClient({
   const selectedSessionCapacity = sessionCapacity(session);
   const selectedSessionIsFull = (product.tutorial_dates?.[session]?.available_slots ?? 1) <= 0;
   const selectedTutorialDate = product.tutorial_dates?.[session];
+  const tutorialLearnings = normalizeTutorialLearningOutcomes(product.tutorial_learnings);
   const workshopImage = product.tutorial_gallery?.find((image) => image.trim()) ?? product.image_path;
   const workshopVenue = product.tutorial_dates?.[session]
     ? sessionVenue(product.tutorial_dates[session], product.tutorial_location)
     : product.tutorial_location || 'Venue details will be shared by the artisan';
   const selectedVenueLat = selectedTutorialDate?.lat ? Number(selectedTutorialDate.lat) : product.tutorial_lat;
   const selectedVenueLng = selectedTutorialDate?.lng ? Number(selectedTutorialDate.lng) : product.tutorial_lng;
+
+  useEffect(() => {
+    if (!venueMap) return;
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') setVenueMap(null);
+    }
+
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [venueMap]);
 
   useEffect(() => {
     if (view !== 'workshop') return;
@@ -394,9 +412,6 @@ export default function ProductDetailClient({
                   sizes="(max-width: 640px) 100vw, 150px"
                   className="object-cover"
                 />
-                <span className="absolute bottom-2 left-2 rounded-full bg-white/95 px-2 py-1 text-[10px] font-bold text-crimson-800 shadow-sm">
-                  Artisan-led
-                </span>
               </>
             ) : (
               <div className="flex h-full min-h-28 items-center justify-center text-ochre-800 sm:min-h-32">
@@ -443,7 +458,7 @@ export default function ProductDetailClient({
           </p>
         )}
 
-        {(tutorialDetails || product.tutorial_learnings?.length) && (
+        {(tutorialDetails || tutorialLearnings.length > 0) && (
           <div className="flex flex-wrap gap-2">
             {tutorialDetails?.duration_minutes ? (
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-canvas px-2.5 py-1.5 text-xs font-semibold text-charcoal-700">
@@ -567,38 +582,36 @@ export default function ProductDetailClient({
             </p>
           )}
           {selectedTutorialDate && (
-            <section className="rounded-xl border border-abaca-200 bg-white p-3">
-              <div className="mb-3 flex items-start gap-2">
-                <MapPin size={16} className="mt-0.5 shrink-0 text-crimson-700" aria-hidden="true" />
-                <div className="min-w-0">
-                  <h4 className="text-xs font-bold text-charcoal-900">Workshop venue and directions</h4>
-                  <p className="mt-1 text-xs leading-5 text-charcoal-600">{workshopVenue}</p>
-                </div>
-              </div>
-              <div className="h-52 overflow-hidden rounded-lg border border-abaca-200">
-                <ExperienceMap
-                  lat={Number.isFinite(selectedVenueLat) ? selectedVenueLat : null}
-                  lng={Number.isFinite(selectedVenueLng) ? selectedVenueLng : null}
-                  locationName={workshopVenue}
-                  artisanPhone={artisanPhone}
-                  compact
-                />
-              </div>
-            </section>
+            <button
+              type="button"
+              onClick={() => setVenueMap({
+                name: workshopVenue,
+                lat: typeof selectedVenueLat === 'number' && Number.isFinite(selectedVenueLat) ? selectedVenueLat : null,
+                lng: typeof selectedVenueLng === 'number' && Number.isFinite(selectedVenueLng) ? selectedVenueLng : null,
+              })}
+              className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-abaca-200 bg-white px-3 py-2.5 text-left text-xs text-charcoal-700 transition hover:border-ochre-400 hover:bg-ochre-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ochre-700"
+            >
+              <MapPin size={16} className="shrink-0 text-crimson-700" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold text-charcoal-900">Workshop venue</span>
+                <span className="mt-0.5 block truncate">{workshopVenue}</span>
+              </span>
+              <span className="shrink-0 font-semibold text-crimson-700">View map</span>
+            </button>
           )}
         </div>
 
-        {(tutorialDetails || product.tutorial_learnings?.length || product.tutorial_things_to_bring) && (
+        {(tutorialDetails || tutorialLearnings.length > 0 || product.tutorial_things_to_bring) && (
           <details className="rounded-xl border border-abaca-200 bg-white">
             <summary className="cursor-pointer px-3 py-2.5 text-sm font-bold text-charcoal-800">
               What’s included and what you’ll learn
             </summary>
             <div className="space-y-2 border-t border-abaca-100 px-3 py-3 text-xs leading-5 text-charcoal-700">
-              {product.tutorial_learnings?.length ? (
+              {tutorialLearnings.length > 0 ? (
                 <div>
                   <p className="font-bold">You’ll learn</p>
                   <ul className="ml-4 list-disc">
-                    {product.tutorial_learnings.map((learning, index) => (
+                    {tutorialLearnings.map((learning, index) => (
                       <li key={`${learning}-${index}`}>{learning}</li>
                     ))}
                   </ul>
@@ -736,6 +749,63 @@ export default function ProductDetailClient({
           </p>
         )}
       </div>
+
+      {venueMap && (
+        <div
+          className="fixed inset-0 z-[160] flex items-center justify-center overflow-y-auto bg-charcoal-950/70 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setVenueMap(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="workshop-venue-map-title"
+            className="my-auto max-h-[90vh] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-2xl border border-abaca-200 bg-white p-4 shadow-2xl sm:p-6"
+          >
+            <div className="-mx-4 -mt-4 sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-abaca-100 bg-white px-4 pb-3 pt-4 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
+              <div className="min-w-0">
+                <h2 id="workshop-venue-map-title" className="font-serif text-xl font-bold text-brand-900">
+                  Workshop venue
+                </h2>
+                <p className="mt-1 text-sm leading-5 text-charcoal-600">{venueMap.name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVenueMap(null)}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-charcoal-600 transition hover:bg-canvas hover:text-charcoal-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-700"
+                aria-label="Close venue map"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
+            {venueMap.lat != null && venueMap.lng != null ? (
+              <div className="mt-4 overflow-hidden rounded-xl border border-abaca-200">
+                <ExperienceMap
+                  lat={venueMap.lat}
+                  lng={venueMap.lng}
+                  locationName={venueMap.name}
+                  artisanPhone={artisanPhone}
+                  height="min(55vh, 520px)"
+                  allowFullscreen={false}
+                />
+              </div>
+            ) : (
+              <div className="mt-4 rounded-xl border border-abaca-200 bg-canvas p-4 text-sm leading-6 text-charcoal-600">
+                A map pin has not been added for this venue yet. You can still search the address in Google Maps.
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venueMap.name)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 inline-flex min-h-10 items-center rounded-lg bg-charcoal-900 px-3 py-2 text-xs font-bold text-ochre-300 transition hover:bg-charcoal-800"
+                >
+                  Search this venue in Google Maps
+                </a>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       {attendeeDialogOpen && (
         <div

@@ -318,8 +318,8 @@ async function HomePageContent() {
                           className="object-cover"
                         />
                       ) : (
-                        <span className="flex h-full items-center justify-center bg-gradient-to-br from-abaca-100 to-canvas text-4xl" aria-hidden="true">
-                          🧺
+                        <span className="flex h-full items-center justify-center bg-gradient-to-br from-abaca-100 to-canvas" aria-hidden="true">
+                          <CalendarDays className="h-8 w-8 text-[#C5832B]" />
                         </span>
                       )}
                     </Link>

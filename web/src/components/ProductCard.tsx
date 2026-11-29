@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
+import { CalendarDays, ShieldCheck, ShoppingBag } from 'lucide-react';
 import type { Product } from '@/lib/types';
 
 export default function ProductCard({ product, priority = false }: { product: Product; priority?: boolean }) {
@@ -22,8 +23,12 @@ export default function ProductCard({ product, priority = false }: { product: Pr
             priority={priority}
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-abaca-100 to-canvas text-5xl">
-            {product.has_tutorial ? '🧺' : '🧶'}
+          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-abaca-100 to-canvas">
+            {product.has_tutorial ? (
+              <CalendarDays className="h-10 w-10 text-[#C5832B]" aria-hidden="true" />
+            ) : (
+              <ShoppingBag className="h-10 w-10 text-[#8B0000]" aria-hidden="true" />
+            )}
           </div>
         )}
 
@@ -35,8 +40,9 @@ export default function ProductCard({ product, priority = false }: { product: Pr
           )}
         </div>
         {product.nfc_tag_id && (
-          <span className="absolute right-2.5 top-2.5 rounded-full bg-charcoal-900/90 px-2 py-1 text-[9px] font-bold text-ochre-300 shadow-sm backdrop-blur-xs">
-            ✔ Verified NFC
+          <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-charcoal-900/90 px-2 py-1 text-[9px] font-bold text-ochre-300 shadow-sm backdrop-blur-xs">
+            <ShieldCheck size={11} aria-hidden="true" />
+            Verified NFC
           </span>
         )}
       </div>

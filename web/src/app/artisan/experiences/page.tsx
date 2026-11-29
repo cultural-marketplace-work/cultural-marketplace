@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { requireVerifiedArtisan } from '@/lib/artisanAuth';
-import { listArtisanProducts, listBookings } from '@/lib/db';
+import { getArtisan, listArtisanProducts, listBookings } from '@/lib/db';
 import ExperiencesClient from './ExperiencesClient';
 import { BookOpen, CalendarDays, Ticket, Sparkles } from 'lucide-react';
 
@@ -13,7 +13,8 @@ export default async function ArtisanExperiencesPage() {
   if (!session || session.role !== 'artisan') redirect('/auth/login?next=/artisan/experiences');
   await requireVerifiedArtisan(session.id);
 
-  const [products, bookings] = await Promise.all([
+  const [artisan, products, bookings] = await Promise.all([
+    getArtisan(session.id),
     listArtisanProducts(session.id),
     listBookings(session.id),
   ]);
@@ -23,11 +24,14 @@ export default async function ArtisanExperiencesPage() {
   const bookingsByProduct = new Map<number, Array<{
     order_item_id: number;
     attendee_name: string | null;
+    attendee_contact: string | null;
+    attendee_for?: string | null;
     customer_name: string;
+    customer_phone: string | null;
     quantity: number;
     status: string;
     ticket_code: string | null;
-    selected_session: { date: string; time_start: string; time_end: string } | null;
+    selected_session: { date: string; time_start: string; time_end: string; location?: string } | null;
   }>>();
   for (const b of bookings) {
     if (b.status === 'cancelled') continue;
@@ -35,7 +39,10 @@ export default async function ArtisanExperiencesPage() {
     productBookings.push({
       order_item_id: b.order_item_id,
       attendee_name: b.attendee_name,
+      attendee_contact: b.attendee_contact,
+      attendee_for: b.attendee_for,
       customer_name: b.customer_name,
+      customer_phone: b.customer_phone ?? null,
       quantity: b.quantity,
       status: b.status,
       ticket_code: b.ticket_code,
@@ -44,6 +51,7 @@ export default async function ArtisanExperiencesPage() {
             date: b.selected_session.date,
             time_start: b.selected_session.time_start,
             time_end: b.selected_session.time_end,
+            location: b.selected_session.location,
           }
         : null,
     });
@@ -52,7 +60,7 @@ export default async function ArtisanExperiencesPage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <section className="relative isolate overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-[#4b1717] via-[#7f2422] to-[#9E2A2B] px-5 py-6 text-white shadow-lg sm:px-8 sm:py-8">
+      <section className="relative isolate overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-[#4b1717] via-[#7f2422] to-[#9E2A2B] px-5 py-6 text-white shadow-lg sm:px-8 sm:py-8 print:hidden">
         <div
           aria-hidden="true"
           className="absolute inset-0 -z-10 opacity-[0.12]"
@@ -76,7 +84,7 @@ export default async function ArtisanExperiencesPage() {
         </div>
       </section>
 
-      <nav aria-label="Workshop management" className="flex flex-wrap gap-2 rounded-2xl border border-abaca-200/80 bg-white/90 p-2 shadow-sm">
+      <nav aria-label="Workshop management" className="flex flex-wrap gap-2 rounded-2xl border border-abaca-200/80 bg-white/90 p-2 shadow-sm print:hidden">
         <Link
           href="/artisan/experiences"
           aria-current="page"
@@ -103,6 +111,7 @@ export default async function ArtisanExperiencesPage() {
       </nav>
 
       <ExperiencesClient
+        artisanName={artisan?.name ?? session.name}
         initial={tutorials.map((p) => ({
           id: p.id,
           name: p.name,

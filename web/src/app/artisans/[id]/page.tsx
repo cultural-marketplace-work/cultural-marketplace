@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
+import { ArrowLeft, CheckCircle2, ShoppingBasket } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ProductCard from '@/components/ProductCard';
@@ -20,8 +21,9 @@ export default async function ArtisanProfilePage({ params }: { params: Promise<{
       <main className="mx-auto max-w-6xl px-4 py-8 flex-1 w-full">
         {/* Breadcrumb Navigation */}
         <div className="mb-6 flex items-center gap-2 text-xs text-stone-500">
-          <Link href="/artisans" className="hover:text-crimson-700">
-            ← Local Artisans
+          <Link href="/artisans" className="inline-flex items-center gap-1 hover:text-crimson-700">
+            <ArrowLeft size={14} aria-hidden="true" />
+            Local Artisans
           </Link>
           <span>/</span>
           <span className="font-semibold text-charcoal-900">{artisan.name}</span>
@@ -48,9 +50,13 @@ export default async function ArtisanProfilePage({ params }: { params: Promise<{
       {artisan.name}
     </h1>
     {artisan.verification_status === 'approved' && (
-      <span className="inline-block rounded bg-[#9E0000] px-2.5 py-1 text-[11px] font-semibold text-white">
-        ✔ Verified Cultural Artisan
-      </span>
+      <CheckCircle2
+        size={22}
+        strokeWidth={2.5}
+        className="text-[#9E0000]"
+        aria-label="Verified artisan"
+        title="Verified artisan"
+      />
     )}
   </div>
 
@@ -113,7 +119,7 @@ export default async function ArtisanProfilePage({ params }: { params: Promise<{
 
           {products.length === 0 && (
             <div className="mt-8 rounded-3xl border border-dashed border-abaca-300 bg-white/60 p-10 text-center text-stone-500 max-w-md mx-auto">
-              <p className="text-3xl mb-2">🧺</p>
+              <ShoppingBasket className="mx-auto mb-2 h-8 w-8 text-ochre-600" aria-hidden="true" />
               <p className="font-medium text-xs">No active craft listings currently available from this artisan.</p>
             </div>
           )}

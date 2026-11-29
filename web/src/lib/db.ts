@@ -9,6 +9,7 @@ import { sql, tsString, parseJsonish } from './dbPg';
 import { cached, invalidate } from './cache';
 import { getDemoProfilePicture } from './demoProfilePictures';
 import { getDemoTutorialGallery, removeDemoTutorialGallery } from './demoTutorialImages';
+import { normalizeTutorialLearningOutcomes } from './tutorialLearningOutcomes';
 import { ARTISAN_CEB_TRANSLATIONS } from './artisanTranslations';
 import {
   seedUsers, seedArtisans, seedCategories, seedProducts,
@@ -469,7 +470,7 @@ function mapProduct(r: Record<string, unknown>): Product {
     tutorial_lat: r.tutorial_lat == null ? null : num(r.tutorial_lat),
     tutorial_lng: r.tutorial_lng == null ? null : num(r.tutorial_lng),
     tutorial_fee_type: (r.tutorial_fee_type as Product['tutorial_fee_type']) ?? null,
-    tutorial_learnings: (r.tutorial_learnings as string[] | null) ?? null,
+    tutorial_learnings: r.tutorial_learnings == null ? null : normalizeTutorialLearningOutcomes(r.tutorial_learnings),
     tutorial_things_to_bring: (r.tutorial_things_to_bring as string | null) ?? null,
     tutorial_gallery: parseJsonish<string[]>(r.tutorial_gallery),
     tutorial_details: tutorialDetails && Object.keys(tutorialDetails).length > 0 ? tutorialDetails : null,

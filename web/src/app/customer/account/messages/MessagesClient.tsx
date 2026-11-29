@@ -87,7 +87,22 @@ export default function MessagesClient({
           reply_to_message_id: replyingTo?.id,
         }),
       });
-      if (!response.ok) throw new Error('Message could not be sent.');
+      if (!response.ok) {
+        const responseText = await response.text();
+        let errorMessage = `Message could not be sent (HTTP ${response.status}).`;
+        try {
+          const responseData = JSON.parse(responseText) as { message?: unknown };
+          if (typeof responseData.message === 'string' && responseData.message.trim()) {
+            errorMessage = responseData.message;
+          }
+        } catch {
+          const plainText = responseText.trim();
+          if (plainText && plainText.length <= 200 && !plainText.startsWith('<')) {
+            errorMessage = plainText;
+          }
+        }
+        throw new Error(errorMessage);
+      }
       setDraft('');
       setReplyingTo(null);
       const res = await fetch(`/api/chat/${activeId}/messages`);

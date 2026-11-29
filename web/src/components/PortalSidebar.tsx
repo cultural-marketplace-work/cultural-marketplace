@@ -313,7 +313,7 @@ export default function PortalSidebar({
   return (
     <>
       {/* MOBILE TOP BAR */}
-      <div className="sticky top-0 z-40 border-b border-[#DCC5A8] bg-[#F5EBDD]/95 backdrop-blur-md md:hidden">
+      <div className="sticky top-0 z-40 border-b border-[#DCC5A8] bg-[#F5EBDD]/95 backdrop-blur-md md:hidden print:hidden">
         <div className="flex h-14 items-center justify-between px-3">
           <div className="flex min-w-0 items-center gap-2">
 
@@ -379,7 +379,7 @@ export default function PortalSidebar({
       </div>
 
       {/* DESKTOP SIDEBAR */}
-      <aside className="hidden w-64 shrink-0 flex-col overflow-hidden border-r border-[#DCC5A8] bg-[#F5EBDD] p-4 text-[#211B17] shadow-lg md:sticky md:top-0 md:flex md:h-screen md:max-h-screen">
+      <aside className="hidden w-64 shrink-0 flex-col overflow-hidden border-r border-[#DCC5A8] bg-[#F5EBDD] p-4 text-[#211B17] shadow-lg md:sticky md:top-0 md:flex md:h-screen md:max-h-screen print:hidden">
         {content}
       </aside>
     </>

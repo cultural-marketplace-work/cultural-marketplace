@@ -37,6 +37,7 @@ export default function MapViewer({
   locationName,
   height = '240px',
   allowPathfinding = true,
+  allowFullscreen = true,
   artisanPhone,
 }: {
   lat?: number | null;
@@ -44,6 +45,7 @@ export default function MapViewer({
   locationName?: string | null;
   height?: string;
   allowPathfinding?: boolean;
+  allowFullscreen?: boolean;
   artisanPhone?: string | null;
 }) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -317,15 +319,17 @@ export default function MapViewer({
             <span>Google Maps</span>
           </a>
 
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            className="inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-200 transition shadow-xs"
-            title={isFullscreen ? 'Exit Fullscreen' : 'Expand full map view'}
-          >
-            <span>{isFullscreen ? '✕' : '⛶'}</span>
-            <span>{isFullscreen ? 'Exit' : 'Expand'}</span>
-          </button>
+          {allowFullscreen && (
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-200 transition shadow-xs"
+              title={isFullscreen ? 'Exit Fullscreen' : 'Expand full map view'}
+            >
+              <span>{isFullscreen ? '✕' : '⛶'}</span>
+              <span>{isFullscreen ? 'Exit' : 'Expand'}</span>
+            </button>
+          )}
         </div>
       </div>
 

@@ -288,7 +288,7 @@ if (v && Number(v.price) > 0) itemPrice += Number(v.price);
                       <Eye size={13} aria-hidden="true" /> View details
                     </Link>
                     <span className="text-[#D8C8B5]">·</span>
-                    <span className="font-mono text-xs text-[#71675F]">₱{i.price.toFixed(2)} each</span>
+                    <span className="font-sans text-xs text-[#71675F]">₱{i.price.toFixed(2)} each</span>
                   </div>
                 </div>
 
@@ -326,7 +326,7 @@ if (v && Number(v.price) > 0) itemPrice += Number(v.price);
 
                 <div className="text-right">
                   <span className="block text-[10px] font-semibold uppercase text-[#8A7D71] sm:hidden">Subtotal</span>
-                  <span className="font-mono text-base font-bold text-[#8B0000]">
+                  <span className="font-sans text-base font-bold text-[#8B0000]">
                     ₱{(i.price * i.quantity).toFixed(2)}
                   </span>
                 </div>
@@ -350,7 +350,7 @@ if (v && Number(v.price) > 0) itemPrice += Number(v.price);
           <p className="text-xs font-semibold uppercase tracking-wider text-[#71675F]">
             Selected Subtotal ({selectedItems.length} item{selectedItems.length === 1 ? '' : 's'})
           </p>
-          <p className="font-mono text-2xl font-bold text-[#8B0000]">₱{selectedTotal.toFixed(2)}</p>
+          <p className="font-sans text-2xl font-bold text-[#8B0000]">₱{selectedTotal.toFixed(2)}</p>
           {selectedIds.size === 0 && (
             <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-[#80500D]">
               <AlertTriangle size={13} aria-hidden="true" />

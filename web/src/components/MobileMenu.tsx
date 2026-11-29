@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
+import { ArrowRight, Menu, X } from 'lucide-react';
 import WeaveDivider from '@/components/WeaveDivider';
 import { isActiveNavLink, type NavLink } from './nav-utils';
 
@@ -85,7 +86,7 @@ export default function MobileMenu({
     onClick={() => setOpen(false)}
     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-charcoal-700 transition hover:bg-stone-100"
   >
-    ✕
+    <X size={18} aria-hidden="true" />
   </button>
 </div>
 
@@ -118,7 +119,7 @@ export default function MobileMenu({
                     <p className="text-[10px] uppercase tracking-wider text-ochre-700 font-bold">Signed in as</p>
                     <p className="text-xs font-bold text-charcoal-900 truncate group-hover:text-crimson-700">{name}</p>
                   </div>
-                  <span className="text-sm text-ochre-600 group-hover:translate-x-0.5 transition-transform">→</span>
+                  <ArrowRight size={16} className="text-ochre-600 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                 </Link>
               )}
 
@@ -192,7 +193,7 @@ export default function MobileMenu({
         className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-abaca-300 bg-white/95 px-2.5 py-2 text-xs font-semibold text-charcoal-900 shadow-2xs hover:bg-ochre-50 active:bg-ochre-100 transition shrink-0"
         onClick={() => setOpen((o) => !o)}
       >
-        <span aria-hidden className="text-base leading-none font-bold">{open ? '✕' : '☰'}</span>
+        {open ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
         <span className="hidden xs:inline">Menu</span>
       </button>
 
