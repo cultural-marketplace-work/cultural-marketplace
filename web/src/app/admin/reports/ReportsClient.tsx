@@ -2,6 +2,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { CalendarDays, Check, ClipboardList, Package, UserRound } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 
 interface Row {
   id: number;
@@ -31,11 +33,16 @@ const statusStyle: Record<string, string> = {
   resolved: 'bg-emerald-50 text-emerald-800 border-emerald-200',
 };
 
-const typeIcon: Record<string, string> = {
-  product: '📦',
-  artisan: '🧑‍🎨',
-  experience: '🧑‍🏫',
+const TYPE_ICONS: Record<string, LucideIcon> = {
+  product: Package,
+  artisan: UserRound,
+  experience: CalendarDays,
 };
+
+function ReportTypeIcon({ type }: { type: string }) {
+  const Icon = TYPE_ICONS[type] ?? ClipboardList;
+  return <Icon size={18} aria-hidden="true" />;
+}
 
 export default function ReportsClient({ initial }: { initial: Row[] }) {
   const [rows, setRows] = useState(initial);
@@ -304,8 +311,8 @@ export default function ReportsClient({ initial }: { initial: Row[] }) {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xl">
-                    {typeIcon[r.type] ?? '📋'}
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ochre-50 text-ochre-800">
+                    <ReportTypeIcon type={r.type} />
                   </span>
                   <h2 className="break-words font-semibold text-[#3D3028]">
                     {r.reported_name}
@@ -344,7 +351,7 @@ export default function ReportsClient({ initial }: { initial: Row[] }) {
 
             {r.action_taken && (
               <div className="mt-3 flex items-start gap-2 rounded-lg bg-[#F5F2ED] px-3 py-2.5">
-                <span className="text-sm">✓</span>
+                <Check size={16} className="mt-0.5 shrink-0 text-emerald-700" aria-hidden="true" />
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wide text-[#71675F]">
                     Action taken
@@ -415,7 +422,7 @@ export default function ReportsClient({ initial }: { initial: Row[] }) {
 
         {filteredRows.length === 0 && (
           <div className="rounded-xl border border-dashed border-[#D6D0C9] bg-white px-4 py-12 text-center">
-            <p className="text-3xl">📋</p>
+            <ClipboardList size={28} className="mx-auto text-stone-400" aria-hidden="true" />
             <p className="mt-3 font-semibold text-[#3D3028]">
               No reports found
             </p>

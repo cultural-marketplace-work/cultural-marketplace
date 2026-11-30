@@ -33,6 +33,7 @@ export default async function CustomerAccountLayout({ children }: { children: Re
         portalHome="/customer/account/dashboard"
         portalLabel="Customer Account"
         userName={user?.name || session.name}
+        userAvatar={user?.profile_picture ?? null}
         backLabel="Keep exploring crafts"
       />
       <main className="min-w-0 flex-1 bg-canvas p-4 md:p-8">{children}</main>

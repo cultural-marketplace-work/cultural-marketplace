@@ -1,6 +1,7 @@
 
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
+import { getUser } from '@/lib/db';
 import PortalSidebar, { type NavSection } from '@/components/PortalSidebar';
 
 export const dynamic = 'force-dynamic';
@@ -66,6 +67,7 @@ export default async function AdminLayout({
   if (!session || session.role !== 'admin') {
     redirect('/auth/login?next=/admin/dashboard');
   }
+  const admin = await getUser(session.id);
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas md:flex-row">
@@ -74,6 +76,7 @@ export default async function AdminLayout({
         portalHome="/admin/dashboard"
         portalLabel="Curator Directorate"
         userName={session.name}
+        userAvatar={admin?.profile_picture ?? session.profile_picture ?? null}
         backLabel="View Storefront"
         roleTitle="Administrator" 
       />

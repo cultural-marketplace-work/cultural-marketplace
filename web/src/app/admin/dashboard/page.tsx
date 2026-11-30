@@ -9,7 +9,7 @@ import {
 import MiniChart from '@/components/MiniChart';
 import AxisChart from '@/components/charts/AxisChart';
 import DonutChart from '@/components/charts/DonutChart';
-import { LayoutDashboard } from 'lucide-react';
+import { ArrowRight, LayoutDashboard, TrendingDown, TrendingUp } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,9 +54,11 @@ function Delta({ now, prev }: { now: number; prev: number }) {
   if (prev === 0) return now > 0 ? <span className="text-xs font-medium text-emerald-600">new activity</span> : null;
   const pct = ((now - prev) / prev) * 100;
   const up = pct >= 0;
+  const TrendIcon = up ? TrendingUp : TrendingDown;
   return (
     <span className={`text-xs font-medium ${up ? 'text-emerald-600' : 'text-red-600'}`}>
-      {up ? '▲' : '▼'} {Math.abs(pct).toFixed(0)}% vs previous 7 days
+      <TrendIcon size={13} className="mr-1 inline-block align-[-2px]" aria-hidden="true" />
+      {Math.abs(pct).toFixed(0)}% vs previous 7 days
     </span>
   );
 }
@@ -93,8 +95,9 @@ async function AttentionSection() {
   return (
     <div className="flex flex-wrap gap-3">
       {items.map((i) => (
-        <Link key={i.label} href={i.href} className="rounded-xl border-2 border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 hover:bg-amber-100">
-          <b className="text-lg">{i.count}</b> {i.label} →
+        <Link key={i.label} href={i.href} className="inline-flex items-center gap-1 rounded-xl border-2 border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 hover:bg-amber-100">
+          <span><b className="text-lg">{i.count}</b> {i.label}</span>
+          <ArrowRight size={14} aria-hidden="true" />
         </Link>
       ))}
     </div>
@@ -243,7 +246,7 @@ async function StatusPanel() {
   const total = slices.reduce((s, x) => s + x.value, 0);
   return (
     <Panel title="Order status" subtitle="Where all orders currently stand" border="border-violet-300"
-      action={<Link href="/admin/orders" className="text-xs text-brand-700 hover:underline">View all →</Link>}>
+      action={<Link href="/admin/orders" className="inline-flex items-center gap-1 text-xs text-brand-700 hover:underline">View all <ArrowRight size={12} aria-hidden="true" /></Link>}>
       <DonutChart slices={slices} centerLabel="orders" />
       {top && total > 0 && <Insight>Most orders are <b>{top.label}</b> ({((top.value / total) * 100).toFixed(0)}%).</Insight>}
     </Panel>
@@ -297,7 +300,7 @@ async function TopProductsPanel() {
   const max = Math.max(...top.map((p) => p.revenue), 1);
   return (
     <Panel title="Top products" subtitle="Best sellers by revenue, last 30 days" border="border-orange-300"
-      action={<Link href="/admin/analytics" className="text-xs text-brand-700 hover:underline">Analytics →</Link>}>
+      action={<Link href="/admin/analytics" className="inline-flex items-center gap-1 text-xs text-brand-700 hover:underline">Analytics <ArrowRight size={12} aria-hidden="true" /></Link>}>
       {top.length === 0 ? (
         <p className="py-6 text-center text-sm text-stone-400">No sales in the last 30 days.</p>
       ) : (
@@ -326,7 +329,7 @@ async function RecentOrdersPanel() {
   const { recent } = await getSnapshot();
   return (
     <Panel title="Latest orders" subtitle="The 5 most recent orders" border="border-indigo-300"
-      action={<Link href="/admin/orders" className="text-xs text-brand-700 hover:underline">View all →</Link>}>
+      action={<Link href="/admin/orders" className="inline-flex items-center gap-1 text-xs text-brand-700 hover:underline">View all <ArrowRight size={12} aria-hidden="true" /></Link>}>
       {recent.length === 0 ? (
         <p className="py-6 text-center text-sm text-stone-400">No orders yet.</p>
       ) : (
@@ -355,7 +358,7 @@ async function ActivityPanel() {
   const logs = await getLogs();
   return (
     <Panel title="Recent activity" subtitle="Latest actions on the platform" border="border-pink-300"
-      action={<Link href="/admin/activity" className="text-xs text-brand-700 hover:underline">All logs →</Link>}>
+      action={<Link href="/admin/activity" className="inline-flex items-center gap-1 text-xs text-brand-700 hover:underline">All logs <ArrowRight size={12} aria-hidden="true" /></Link>}>
       {logs.length === 0 ? (
         <p className="py-6 text-center text-sm text-stone-400">No activity yet.</p>
       ) : (

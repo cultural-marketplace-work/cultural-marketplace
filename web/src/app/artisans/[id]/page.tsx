@@ -4,7 +4,7 @@ import { ArrowLeft, CheckCircle2, ShoppingBasket } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ProductCard from '@/components/ProductCard';
-import { getArtisan, listActiveProducts } from '@/lib/db';
+import { getArtisan, getProductRatingStats, listActiveProducts } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +12,10 @@ export default async function ArtisanProfilePage({ params }: { params: Promise<{
   const { id } = await params;
   const artisan = await getArtisan(Number(id));
   if (!artisan) notFound();
-  const products = await listActiveProducts({ artisanId: artisan.id });
+  const [products, ratings] = await Promise.all([
+    listActiveProducts({ artisanId: artisan.id }),
+    getProductRatingStats(),
+  ]);
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas">
@@ -112,7 +115,7 @@ export default async function ArtisanProfilePage({ params }: { params: Promise<{
 
           <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {products.map((p, i) => (
-              <ProductCard key={p.id} product={p} priority={i < 4} />
+              <ProductCard key={p.id} product={p} priority={i < 4} rating={ratings[p.id]} />
             ))}
           </div>
 

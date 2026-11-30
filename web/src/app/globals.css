@@ -327,3 +327,98 @@ html {
     left: 29%;
   }
 }
+
+@keyframes registration-route-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.registration-route-enter {
+  animation: registration-route-enter 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .registration-route-enter {
+    animation: none;
+  }
+}
+
+@keyframes login-form-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.login-form-enter {
+  animation: login-form-enter 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes login-error-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.login-error-enter {
+  animation: login-error-enter 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-form-enter,
+  .login-error-enter {
+    animation: none;
+  }
+}
+
+@keyframes registration-step-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.registration-step-enter {
+  animation: registration-step-enter 260ms ease-out both;
+}
+
+@keyframes registration-feedback-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.registration-feedback-enter {
+  animation: registration-feedback-enter 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .registration-step-enter,
+  .registration-feedback-enter {
+    animation: none;
+  }
+}

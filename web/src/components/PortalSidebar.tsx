@@ -103,6 +103,7 @@ export default function PortalSidebar({
   portalHome,
   portalLabel,
   userName,
+  userAvatar,
   backLabel = '← Storefront',
   roleTitle: roleTitleProp,
 }: {
@@ -110,6 +111,7 @@ export default function PortalSidebar({
   portalHome: string;
   portalLabel: string;
   userName: string;
+  userAvatar?: string | null;
   backLabel?: string;
   roleTitle?: string;
 }) {
@@ -169,9 +171,20 @@ export default function PortalSidebar({
               {t('Agusan del Sur Indigenous Crafts and Experiences')}
             </span>
 
-            <span className="mt-1 inline-block w-fit max-w-full truncate rounded-md border border-[#D6B56D] bg-[#FFF9EF] px-4 py-1 text-[9px] font-medium tracking-wide text-[#8B5A16]">
-  {userName}
-</span>
+            <span className="mt-1 inline-flex w-fit max-w-full items-center gap-1.5 rounded-md border border-[#D6B56D] bg-[#FFF9EF] px-2 py-1 text-[9px] font-medium tracking-wide text-[#8B5A16]">
+              {userAvatar ? (
+                <img
+                  src={userAvatar}
+                  alt=""
+                  className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-[#D6B56D]"
+                />
+              ) : (
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EAD9C3] text-[#8B5A16]">
+                  <UserRound size={12} aria-hidden="true" />
+                </span>
+              )}
+              <span className="min-w-0 truncate">{userName}</span>
+            </span>
           </div>
         </Link>
 

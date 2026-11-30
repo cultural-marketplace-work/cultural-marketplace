@@ -16,6 +16,8 @@ import {
   Phone,
   ShoppingBag,
   ShoppingCart,
+  ShieldCheck,
+  Star,
   Triangle,
   Truck,
   UserRound,
@@ -51,6 +53,19 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 
 const statusOf = (s: string) =>
   STATUS[s] ?? { label: s.replace(/_/g, ' '), cls: 'bg-stone-100 text-stone-600' };
+
+function notificationIcon(type: string) {
+  const normalizedType = type.toLowerCase();
+  if (normalizedType.includes('booking') || normalizedType.includes('tutorial') || normalizedType.includes('workshop')) return CalendarDays;
+  if (normalizedType.includes('payment')) return CreditCard;
+  if (normalizedType.includes('message') || normalizedType.includes('chat')) return MessageCircle;
+  if (normalizedType.includes('shipment') || normalizedType.includes('ship')) return Truck;
+  if (normalizedType.includes('warning')) return CircleAlert;
+  if (normalizedType.includes('verification') || normalizedType.includes('moderation')) return ShieldCheck;
+  if (normalizedType.includes('review')) return Star;
+  if (normalizedType.includes('order')) return Package;
+  return Bell;
+}
 
 const peso = (n: number) =>
   `₱${Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -253,7 +268,7 @@ export default async function CustomerDashboard() {
   // -------------------------------------------------------------------------
   // Notifications: group identical messages, unread first
   // -------------------------------------------------------------------------
-  type Group = { id: number; message: string; count: number; latest: string; unread: boolean };
+  type Group = { id: number; type: string; message: string; count: number; latest: string; unread: boolean };
   const grouped = new Map<string, Group>();
   for (const n of notifications) {
     const g = grouped.get(n.message);
@@ -261,7 +276,7 @@ export default async function CustomerDashboard() {
       g.count += 1;
       g.unread = g.unread || !n.is_read;
     } else {
-      grouped.set(n.message, { id: n.id, message: n.message, count: 1, latest: n.created_at, unread: !n.is_read });
+      grouped.set(n.message, { id: n.id, type: n.type, message: n.message, count: 1, latest: n.created_at, unread: !n.is_read });
     }
   }
   const groups = Array.from(grouped.values());
@@ -658,27 +673,37 @@ export default async function CustomerDashboard() {
         </div>
 
         <div className="space-y-2.5 p-4 sm:p-5">
-          {shownNotifications.map((group) => (
-            <article
-              key={group.id}
-              className={`flex items-start gap-3 rounded-xl border p-3.5 ${
-                group.unread ? 'border-ochre-200 bg-[#fffaf0]' : 'border-stone-100 bg-white'
-              }`}
-            >
-              <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${group.unread ? 'bg-crimson-700' : 'bg-stone-200'}`} aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <p className={`text-sm leading-5 ${group.unread ? 'font-semibold text-brand-900' : 'text-stone-600'}`}>
-                  {group.message}
-                  {group.count > 1 && (
-                    <span className="ml-2 inline-flex rounded-full bg-abaca-100 px-1.5 py-0.5 text-[10px] font-bold text-brand-800">
-                      ×{group.count}
-                    </span>
-                  )}
-                </p>
-                <p className="mt-1 text-xs text-stone-500">{relTime(group.latest)}</p>
-              </div>
-            </article>
-          ))}
+          {shownNotifications.map((group) => {
+            const Icon = notificationIcon(group.type);
+            return (
+              <article
+                key={group.id}
+                className={`flex items-start gap-3 rounded-xl border p-3.5 ${
+                  group.unread ? 'border-ochre-200 bg-[#fffaf0]' : 'border-stone-100 bg-white'
+                }`}
+              >
+                <span
+                  className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    group.unread ? 'bg-ochre-50 text-ochre-800' : 'bg-canvas text-stone-500'
+                  }`}
+                  aria-hidden="true"
+                >
+                  <Icon size={17} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={`text-sm leading-5 ${group.unread ? 'font-semibold text-brand-900' : 'text-stone-600'}`}>
+                    {group.message}
+                    {group.count > 1 && (
+                      <span className="ml-2 inline-flex rounded-full bg-abaca-100 px-1.5 py-0.5 text-[10px] font-bold text-brand-800">
+                        ×{group.count}
+                      </span>
+                    )}
+                  </p>
+                  <p className="mt-1 text-xs text-stone-500">{relTime(group.latest)}</p>
+                </div>
+              </article>
+            );
+          })}
           {notifications.length === 0 && (
             <div className="rounded-xl border border-dashed border-abaca-300 bg-canvas/60 px-4 py-7 text-center">
               <CheckCircle2 size={22} className="mx-auto text-ochre-700" aria-hidden="true" />

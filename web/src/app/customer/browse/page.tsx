@@ -4,7 +4,7 @@ import { ArrowRight, MapPin, X } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import ProductCard from '@/components/ProductCard';
-import { listActiveProducts, listCategories, listApprovedArtisans  } from '@/lib/db';
+import { getProductRatingStats, listActiveProducts, listCategories, listApprovedArtisans } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,10 +18,11 @@ export default async function BrowsePage({
   const params = await searchParams;
   const workshopOnly = params.workshop === '1';
 
-  const [products, categories, artisans] = await Promise.all([
+  const [products, categories, artisans, ratings] = await Promise.all([
     listActiveProducts({ category: params.category, search: params.q, workshopOnly }),
     listCategories('product'),
     listApprovedArtisans(),
+    getProductRatingStats(),
   ]);
 
   const activeCategory = params.category;
@@ -183,7 +184,7 @@ const artisanById = new Map(artisans.map((a) => [a.id, a]));
 ) : (
   <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
     {products.map((p, i) => (
-      <ProductCard key={p.id} product={p} priority={i < 4} />
+      <ProductCard key={p.id} product={p} priority={i < 4} rating={ratings[p.id]} />
     ))}
   </div>
 )}

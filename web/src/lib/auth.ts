@@ -10,7 +10,7 @@ import { SESSION_COOKIE_NAME, sessionSecret, verifySessionToken, type SessionPay
 export { SESSION_COOKIE_NAME, verifySessionToken } from './sessionToken';
 export type { SessionPayload } from './sessionToken';
 
-export async function createSession(user: SessionUser): Promise<void> {
+export async function createSession(user: SessionUser, rememberMe = true): Promise<void> {
   const token = await new SignJWT({ ...user, isLoggedIn: true })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
@@ -20,7 +20,7 @@ export async function createSession(user: SessionUser): Promise<void> {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
-    maxAge: 60 * 60 * 24 * 7,
+    ...(rememberMe ? { maxAge: 60 * 60 * 24 * 7 } : {}),
     path: '/',
   });
 }

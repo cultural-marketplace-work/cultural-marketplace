@@ -1,7 +1,7 @@
 
 import { listBookings } from '@/lib/db';
 import BookingsClient from './BookingsClient';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, Download } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,7 +57,7 @@ export default async function AdminBookingsPage() {
               download
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/20"
             >
-              <span aria-hidden="true">↓</span>
+              <Download size={15} aria-hidden="true" />
               Export CSV
             </a>
           </div>

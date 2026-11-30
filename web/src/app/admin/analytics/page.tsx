@@ -237,9 +237,9 @@ export default async function AdminAnalyticsPage() {
             })}
 
             <p className="pt-1 text-xs text-stone-400">
-              <span className="font-semibold text-crimson-600">■</span>
+              <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-crimson-600 align-middle" aria-hidden="true" />
               {' '}customers ·{' '}
-              <span className="font-semibold text-ochre-600">■</span>
+              <span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-ochre-600 align-middle" aria-hidden="true" />
               {' '}artisans
             </p>
           </div>
