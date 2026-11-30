@@ -86,6 +86,7 @@ export default async function ArtisanLayout({ children }: { children: React.Reac
           portalHome="/artisan/dashboard"
           portalLabel="Artisan Dashboard"
           userName={artisan?.name ?? session.name}
+          userAvatar={artisan?.profile_picture ?? null}
           backLabel="Browse the Marketplace"
         />
         <main className="min-w-0 flex-1 bg-canvas p-4 md:p-8 print:p-0">{children}</main>

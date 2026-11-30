@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Check, CheckCircle2, Image } from 'lucide-react';
 
 interface Item { id: number; name: string; image_path: string | null; artisan: string; flagged_reason: string }
 
@@ -40,7 +41,9 @@ export default function ModerationClient({ initial }: { initial: Item[] }) {
               // eslint-disable-next-line @next/next/no-img-element
               <img src={it.image_path} alt={it.name} className="h-full w-full object-cover" />
             ) : (
-              <div className="flex h-full items-center justify-center text-3xl">🧶</div>
+              <div className="flex h-full items-center justify-center text-stone-400">
+                <Image size={28} aria-hidden="true" />
+              </div>
             )}
           </div>
           <div className="min-w-0 flex-1">
@@ -50,7 +53,8 @@ export default function ModerationClient({ initial }: { initial: Item[] }) {
           </div>
           <div className="flex gap-2">
             <button className="btn-primary px-4 py-2 text-sm" disabled={busy} onClick={() => act(it, 'approve')}>
-              ✓ Approve
+              <Check size={15} aria-hidden="true" />
+              Approve
             </button>
             <button className="btn-outline px-4 py-2 text-sm text-red-600" onClick={() => { setRejecting(it); setReason(''); }}>
               Reject
@@ -79,7 +83,8 @@ export default function ModerationClient({ initial }: { initial: Item[] }) {
 
       {items.length === 0 && (
         <p className="card mt-6 p-8 text-center text-sm text-stone-500">
-          🎉 Queue is clear — no images awaiting review.
+          <CheckCircle2 size={18} className="mr-2 inline-block align-[-4px] text-emerald-600" aria-hidden="true" />
+          Queue is clear — no images awaiting review.
         </p>
       )}
     </div>

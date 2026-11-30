@@ -1,6 +1,6 @@
 import { listAllShipments } from '@/lib/shipments';
 import AdminShipmentsClient from './AdminShipmentsClient';
-import { Truck } from 'lucide-react';
+import { Download, Truck } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,7 +51,7 @@ export default async function AdminShipmentsPage() {
               href="/api/admin/shipments/export"
               download
             >
-              <span aria-hidden="true">↓</span>
+              <Download size={15} aria-hidden="true" />
               Export CSV
             </a>
           </div>

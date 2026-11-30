@@ -2,8 +2,17 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { CalendarDays, ShieldCheck, ShoppingBag } from 'lucide-react';
 import type { Product } from '@/lib/types';
+import ProductRating from '@/components/ProductRating';
 
-export default function ProductCard({ product, priority = false }: { product: Product; priority?: boolean }) {
+export default function ProductCard({
+  product,
+  priority = false,
+  rating,
+}: {
+  product: Product;
+  priority?: boolean;
+  rating?: { avg: number; count: number };
+}) {
   const cardImage = product.image_path ?? (product.has_tutorial ? product.tutorial_gallery?.[0] : null) ?? null;
 
   return (
@@ -67,6 +76,10 @@ export default function ProductCard({ product, priority = false }: { product: Pr
               </p>
             </div>
           )}
+
+          <div className="mt-2">
+            <ProductRating rating={rating} />
+          </div>
         </div>
 
         <div className="mt-auto">

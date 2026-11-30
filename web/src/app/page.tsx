@@ -7,6 +7,7 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import PageLoading from '@/components/PageLoading';
 import ProductCard from '@/components/ProductCard';
+import ProductRating from '@/components/ProductRating';
 import FeaturedCarousel from './FeaturedCarousel';
 import { listActiveProducts, getSettings, listCategories, getProductRatingStats, listApprovedArtisans } from '@/lib/db';
 
@@ -264,7 +265,7 @@ async function HomePageContent() {
                   key={p.id}
                   className="w-[78%] shrink-0 snap-start sm:w-[calc((100%-1.5rem)/2)] lg:w-[calc((100%-4.5rem)/4)]"
                 >
-                  <ProductCard product={p} priority={i < 4} />
+                  <ProductCard product={p} priority={i < 4} rating={ratings[p.id]} />
                 </div>
               ))}
             </FeaturedCarousel>
@@ -330,6 +331,9 @@ async function HomePageContent() {
                       >
                         {w.name}
                       </Link>
+                      <div className="mt-1">
+                        <ProductRating rating={ratings[w.id]} size={8} />
+                      </div>
                       {w.description && (
                         <p className="mt-0.5 line-clamp-2 text-[9px] leading-snug text-stone-500">
                           {w.description}

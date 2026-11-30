@@ -14,12 +14,15 @@ import {
   type LivenessSession,
 } from '@/lib/livenessChallenges';
 import ArtisanHeader from '@/components/ArtisanHeader';
+import RegistrationRoleTabs from '@/components/RegistrationRoleTabs';
 import WeaveDivider from '@/components/WeaveDivider';
 import { LogoLoading, LogoLoadingOverlay } from '@/components/LogoLoading';
 import { ArtisanLanguageProvider, type ArtisanMessages } from '@/components/ArtisanLanguageProvider';
+import RegistrationLegalConsent from '@/app/auth/register/RegistrationLegalConsent';
 import type Tesseract from 'tesseract.js';
 import type { FaceLandmarker } from '@mediapipe/tasks-vision';
 import {
+  ArrowRight,
   UserRound,
   Camera,
   ImagePlus,
@@ -31,16 +34,32 @@ import {
   Home,
   Eye,
   EyeOff,
+  LogIn,
+  ShoppingBag,
+  KeyRound,
+  Languages,
+  Mail,
+  Phone,
+  ShieldCheck,
 } from 'lucide-react';
 
 type Step = 'account' | 'otp' | 'id' | 'details' | 'face' | 'credentials' | 'done';
 type LivenessStatus = 'idle' | 'loading' | 'checking' | 'passed' | 'unavailable' | 'manual_review';
 
 const DRAFT_STORAGE_KEY = 'cm_artisan_reg_draft_v2';
+const ACCOUNT_FIELD_ICON_CLASS =
+  'pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400 transition-all duration-200 group-focus-within:scale-110 group-focus-within:text-crimson-700 motion-reduce:transition-none';
 
-export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
+export default function ArtisanRegistrationForm({
+  applicant,
+  messages = {},
+  termsAndConditions = '',
+  privacyPolicy = '',
+}: {
   applicant?: { name: string; email: string; phone: string | null; location?: string | null };
   messages?: ArtisanMessages;
+  termsAndConditions?: string;
+  privacyPolicy?: string;
 } = {}) {
   const router = useRouter();
   const draftStorageKey = applicant ? `${DRAFT_STORAGE_KEY}_${applicant.email.toLowerCase()}` : DRAFT_STORAGE_KEY;
@@ -66,6 +85,8 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [passwordConfirmationVisible, setPasswordConfirmationVisible] = useState(false);
   const [firstName, setFirstName] = useState('');
+  const [middleName, setMiddleName] = useState('');
+  const [noMiddleName, setNoMiddleName] = useState(false);
   const [lastName, setLastName] = useState('');
   const [accountNoticeOpen, setAccountNoticeOpen] = useState(!applicant);
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -150,10 +171,14 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
         if (typeof data.firstName === 'string' && typeof data.lastName === 'string') {
           setFirstName(data.firstName);
           setLastName(data.lastName);
+          setMiddleName(typeof data.middleName === 'string' ? data.middleName : '');
+          setNoMiddleName(data.noMiddleName === true);
         } else if (typeof data.form?.name === 'string') {
           const [savedFirstName = '', ...savedLastName] = data.form.name.trim().split(/\s+/);
           setFirstName(savedFirstName);
           setLastName(savedLastName.join(' '));
+          setMiddleName('');
+          setNoMiddleName(false);
         }
         if (data.token) setToken(data.token);
         if (
@@ -223,6 +248,8 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
           step,
           form: { ...form, password: '' },
           firstName,
+          middleName,
+          noMiddleName,
           lastName,
           token,
           cachedOcr,
@@ -241,7 +268,7 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [step, form, firstName, lastName, token, cachedOcr, ocrHint, livenessChallengeOrder, idFrontPreview, idBackPreview, proofPreview, affiliationProofPreview, s1Preview, s2Preview, draftStorageKey]);
+  }, [step, form, firstName, middleName, noMiddleName, lastName, token, cachedOcr, ocrHint, livenessChallengeOrder, idFrontPreview, idBackPreview, proofPreview, affiliationProofPreview, s1Preview, s2Preview, draftStorageKey]);
 
   useEffect(() => {
     if (!accountNoticeOpen) return;
@@ -321,8 +348,9 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
   async function createAccount(e: React.FormEvent) {
     e.preventDefault();
     const normalizedFirstName = firstName.trim();
+    const normalizedMiddleName = noMiddleName ? '' : middleName.trim();
     const normalizedLastName = lastName.trim();
-    const fullName = [normalizedFirstName, normalizedLastName].filter(Boolean).join(' ');
+    const fullName = [normalizedFirstName, normalizedMiddleName, normalizedLastName].filter(Boolean).join(' ');
     if (!normalizedFirstName || !normalizedLastName || fullName.length > 100) {
       setError('Enter a first and last name using no more than 100 characters.');
       return;
@@ -1059,9 +1087,9 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
       : 'min-h-screen bg-canvas px-4 py-10'}>
   <div className={`mx-auto w-full ${
     step === 'account'
-      ? 'max-w-md'
+      ? 'max-w-[450px]'
       : step === 'otp'
-        ? 'max-w-[335px]'
+        ? 'max-w-[450px]'
         : compactVerification
           ? 'max-w-[416px]'
           : 'max-w-xl'
@@ -1090,115 +1118,159 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
       )}
 
       {step === 'account' && (
-        <section className="overflow-hidden rounded-3xl border border-abaca-200 bg-white shadow-lg">
+        <section className="registration-route-enter overflow-hidden rounded-[18px] border border-stone-300 bg-white">
           <Link
             href="/"
             aria-label="Cultural Marketplace — home"
-            className="flex items-center justify-center gap-1.5 px-3 py-2"
+            className="flex items-center justify-center gap-2 px-4 py-2.5"
           >
             <img
               src="/images/cultural-marketplace-logo.png"
               alt="Cultural Marketplace Logo"
-              className="h-10 w-auto max-w-[60px] object-contain"
+              className="h-7 w-auto max-w-[74px] object-contain"
             />
             <div className="flex min-w-0 flex-col leading-tight">
-              <p className="text-[13px] font-extrabold tracking-tight">
+              <p className="text-[15px] font-extrabold tracking-tight">
                 <span className="text-[#8B0000]">Cultural</span>{' '}
                 <span className="text-[#FFA500]">Marketplace</span>
               </p>
-              <p className="mt-0.5 text-[9px] font-bold text-[#B00000]">
+              <p className="mt-0.5 text-[6px] font-bold text-[#B00000]">
                 Agusan del Sur Indigenous Crafts and Experiences
               </p>
             </div>
           </Link>
           <WeaveDivider pattern="kalinga" className="!h-2" />
 
-          <div className="px-5 pb-6 pt-5 sm:px-7">
+          <div className="px-5 pb-5 pt-4">
             <div className="text-center">
-              <h1 className="font-serif text-2xl font-bold leading-tight text-brand-900">
-                {t('Create an Artisan Account')}
+              <h1 className="font-serif text-[18px] font-bold leading-tight text-charcoal-900">
+                {t('Join the Community')}
               </h1>
-              <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-stone-600">
-                {t('Join our community of Indigenous artisans in Agusan del Sur. Share your traditional crafts, showcase your skills, and offer cultural workshops to people who want to learn about your heritage.')}
+              <p className="mx-auto mt-2 max-w-md text-[12px] leading-[1.4] text-stone-500">
+                {t('Create an artisan account to share your crafts and cultural experiences. Complete artisan verification after signing in to access artisan tools.')}
               </p>
             </div>
 
-            <form onSubmit={createAccount} className="mt-5 space-y-4 border-t border-stone-100 pt-5">
-              <div className="rounded-2xl border border-abaca-200 bg-canvas/70 p-4">
-                <label className="mb-1.5 block text-sm font-semibold text-stone-800" htmlFor="account-language">
+            <RegistrationRoleTabs activeRole="artisan" />
+
+            <form onSubmit={createAccount} className="mt-4 space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-stone-600" htmlFor="account-language">
                   {t('Language preference')}
                 </label>
-                <select
-                  id="account-language"
-                  className="input min-h-11"
-                  value={form.preferred_language}
-                  onChange={(e) => set('preferred_language', e.target.value as 'en' | 'ceb')}
-                >
-                  <option value="en">English — Default</option>
-                  <option value="ceb">Bisaya (Cebuano)</option>
-                </select>
-                <p className="mt-1.5 text-xs leading-5 text-stone-500">{t('Choose the language you are most comfortable using.')}</p>
+                <div className="group relative">
+                  <Languages size={14} className={ACCOUNT_FIELD_ICON_CLASS} aria-hidden="true" />
+                  <select
+                    id="account-language"
+                    className="input !h-8 !min-h-0 w-full !rounded-md !py-0 !pl-8 !pr-3 !text-base"
+                    value={form.preferred_language}
+                    onChange={(e) => set('preferred_language', e.target.value as 'en' | 'ceb')}
+                  >
+                    <option value="en">English — Default</option>
+                    <option value="ceb">Bisaya (Cebuano)</option>
+                  </select>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="mb-1.5 block text-sm font-semibold text-stone-700" htmlFor="account-first-name">{t('First name')}</label>
-                  <input
-                    id="account-first-name"
-                    required
-                    maxLength={100}
-                    autoComplete="given-name"
-                    className="input min-h-11"
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                  />
+                  <label className="mb-1 block text-xs font-medium text-stone-600" htmlFor="account-first-name">{t('First name')}</label>
+                  <div className="group relative">
+                    <UserRound size={14} className={ACCOUNT_FIELD_ICON_CLASS} aria-hidden="true" />
+                    <input
+                      id="account-first-name"
+                      required
+                      maxLength={100}
+                      autoComplete="given-name"
+                      className="input !h-8 !min-h-0 w-full !rounded-md !py-0 !pl-8 !pr-2 !text-base"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                    />
+                  </div>
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-sm font-semibold text-stone-700" htmlFor="account-last-name">{t('Last name')}</label>
+                  <label className="mb-1 block text-xs font-medium text-stone-600" htmlFor="account-middle-name">{t('Middle name')}</label>
+                  <div className="group relative">
+                    <UserRound size={14} className={ACCOUNT_FIELD_ICON_CLASS} aria-hidden="true" />
+                    <input
+                      id="account-middle-name"
+                      maxLength={100}
+                      autoComplete="additional-name"
+                      disabled={noMiddleName}
+                      className="input !h-8 !min-h-0 w-full !rounded-md !py-0 !pl-8 !pr-2 !text-base disabled:bg-stone-100"
+                      value={middleName}
+                      onChange={(e) => setMiddleName(e.target.value)}
+                    />
+                  </div>
+                  <label className="mt-1 flex items-center gap-2 text-[10px] leading-snug text-stone-600">
+                    <input
+                      type="checkbox"
+                      checked={noMiddleName}
+                      onChange={(e) => {
+                        setNoMiddleName(e.target.checked);
+                        if (e.target.checked) setMiddleName('');
+                      }}
+                      className="h-4 w-4 shrink-0 accent-crimson-600 transition-transform duration-150 checked:scale-105 motion-reduce:transition-none"
+                    />
+                    {t("I don't have a middle name")}
+                  </label>
+                </div>
+                <div className="col-span-2">
+                  <label className="mb-1 block text-xs font-medium text-stone-600" htmlFor="account-last-name">{t('Last name')}</label>
+                  <div className="group relative">
+                    <UserRound size={14} className={ACCOUNT_FIELD_ICON_CLASS} aria-hidden="true" />
+                    <input
+                      id="account-last-name"
+                      required
+                      maxLength={100}
+                      autoComplete="family-name"
+                      className="input !h-8 !min-h-0 w-full !rounded-md !py-0 !pl-8 !pr-2 !text-base"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-stone-600" htmlFor="account-email">{t('Email')}</label>
+                <div className="group relative">
+                  <Mail size={14} className={ACCOUNT_FIELD_ICON_CLASS} aria-hidden="true" />
                   <input
-                    id="account-last-name"
+                    id="account-email"
+                    type="email"
                     required
-                    maxLength={100}
-                    autoComplete="family-name"
-                    className="input min-h-11"
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
+                    autoComplete="email"
+                    className="input !h-8 !min-h-0 w-full !rounded-md !py-0 !pl-8 !pr-3 !text-base"
+                    value={form.email}
+                    onChange={(e) => set('email', e.target.value)}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="mb-1.5 block text-sm font-semibold text-stone-700" htmlFor="account-email">{t('Email')}</label>
-                <input
-                  id="account-email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  className="input min-h-11"
-                  value={form.email}
-                  onChange={(e) => set('email', e.target.value)}
-                />
+                <label className="mb-1 block text-xs font-medium text-stone-600" htmlFor="account-phone">{t('Mobile number')}</label>
+                <div className="group relative">
+                  <Phone size={14} className={ACCOUNT_FIELD_ICON_CLASS} aria-hidden="true" />
+                  <input
+                    id="account-phone"
+                    type="tel"
+                    required
+                    pattern="09[0-9]{9}"
+                    maxLength={11}
+                    autoComplete="tel"
+                    className="input !h-8 !min-h-0 w-full !rounded-md !py-0 !pl-8 !pr-3 !text-base"
+                    value={form.phone}
+                    onChange={(e) => set('phone', e.target.value.replace(/\D/g, '').slice(0, 11))}
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-sm font-semibold text-stone-700" htmlFor="account-phone">{t('Mobile number')}</label>
-                <input
-                  id="account-phone"
-                  type="tel"
-                  required
-                  pattern="09[0-9]{9}"
-                  maxLength={11}
-                  autoComplete="tel"
-                  className="input min-h-11"
-                  value={form.phone}
-                  onChange={(e) => set('phone', e.target.value.replace(/\D/g, '').slice(0, 11))}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="mb-1.5 block text-sm font-semibold text-stone-700" htmlFor="account-password">{t('Password')}</label>
-                  <div className="relative">
+                  <label className="mb-1 block text-xs font-medium text-stone-600" htmlFor="account-password">{t('Password')}</label>
+                  <div className="group relative">
+                    <KeyRound size={14} className={ACCOUNT_FIELD_ICON_CLASS} aria-hidden="true" />
                     <input
                       id="account-password"
                       type={passwordVisible ? 'text' : 'password'}
@@ -1206,7 +1278,7 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
                       minLength={8}
                       autoComplete="new-password"
                       aria-describedby="account-password-hint"
-                      className="input min-h-11 pr-10"
+                      className="input !h-8 !min-h-0 w-full !rounded-md !py-0 !pl-8 !pr-9 !text-base"
                       value={form.password}
                       onChange={(e) => set('password', e.target.value)}
                     />
@@ -1214,7 +1286,7 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
                       type="button"
                       aria-label={passwordVisible ? t('Hide password') : t('Show password')}
                       aria-pressed={passwordVisible}
-                      className="absolute inset-y-0 right-2 flex items-center rounded-md px-1 text-stone-500 hover:text-crimson-700"
+                      className="absolute inset-y-0 right-1 flex items-center rounded-md px-1 text-stone-500 transition-transform duration-150 hover:scale-110 hover:text-crimson-700 active:scale-95 motion-reduce:transition-none"
                       onClick={() => setPasswordVisible((visible) => !visible)}
                     >
                       {passwordVisible ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -1222,15 +1294,16 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
                   </div>
                   <p
                     id="account-password-hint"
-                    className={`mt-1.5 text-xs ${form.password.length >= 8 ? 'text-emerald-700' : 'text-stone-500'}`}
+                    className={`mt-1 text-[10px] leading-snug transition-colors duration-200 motion-reduce:transition-none ${form.password.length >= 8 ? 'text-emerald-700' : 'text-stone-500'}`}
                     aria-live="polite"
                   >
                     {form.password.length >= 8 ? t('Password meets the minimum length') : t('Minimum 8 characters')}
                   </p>
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-sm font-semibold text-stone-700" htmlFor="account-password-confirmation">{t('Confirm password')}</label>
-                  <div className="relative">
+                  <label className="mb-1 block text-xs font-medium text-stone-600" htmlFor="account-password-confirmation">{t('Confirm password')}</label>
+                  <div className="group relative">
+                    <KeyRound size={14} className={ACCOUNT_FIELD_ICON_CLASS} aria-hidden="true" />
                     <input
                       id="account-password-confirmation"
                       type={passwordConfirmationVisible ? 'text' : 'password'}
@@ -1239,7 +1312,7 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
                       autoComplete="new-password"
                       aria-describedby="account-password-confirmation-hint"
                       aria-invalid={Boolean(passwordConfirmation) && passwordConfirmation !== form.password}
-                      className={`min-h-11 w-full rounded-xl border px-3 pr-10 text-sm focus:outline-none focus:ring-1 ${
+                      className={`!h-8 !min-h-0 w-full rounded-md border pl-8 pr-9 text-base focus:outline-none focus:ring-1 ${
                         passwordConfirmation && passwordConfirmation !== form.password
                           ? 'border-red-400 focus:border-red-500 focus:ring-red-500'
                           : 'border-stone-300 focus:border-crimson-600 focus:ring-crimson-600'
@@ -1251,7 +1324,7 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
                       type="button"
                       aria-label={passwordConfirmationVisible ? t('Hide confirmation password') : t('Show confirmation password')}
                       aria-pressed={passwordConfirmationVisible}
-                      className="absolute inset-y-0 right-2 flex items-center rounded-md px-1 text-stone-500 hover:text-crimson-700"
+                      className="absolute inset-y-0 right-1 flex items-center rounded-md px-1 text-stone-500 transition-transform duration-150 hover:scale-110 hover:text-crimson-700 active:scale-95 motion-reduce:transition-none"
                       onClick={() => setPasswordConfirmationVisible((visible) => !visible)}
                     >
                       {passwordConfirmationVisible ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -1259,7 +1332,7 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
                   </div>
                   <p
                     id="account-password-confirmation-hint"
-                    className={`mt-1.5 flex min-h-[16px] items-center gap-1 text-xs ${
+                    className={`mt-1 flex min-h-[14px] items-center gap-1 text-[10px] leading-snug transition-colors duration-200 motion-reduce:transition-none ${
                       !passwordConfirmation
                         ? 'text-stone-400'
                         : passwordConfirmation === form.password
@@ -1277,38 +1350,47 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
                 </div>
               </div>
 
-              <label className="flex items-start gap-2 text-sm leading-5 text-stone-600">
-                <input
-                  type="checkbox"
-                  required
-                  checked={termsAccepted}
-                  onChange={(e) => setTermsAccepted(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-stone-300 accent-crimson-600"
-                />
-                <span>
-                  {t('I agree to the')} <span className="underline">{t('Terms & Conditions')}</span> {t('and')}{' '}
-                  <span className="underline">{t('Privacy Policy')}</span>.
-                </span>
-              </label>
+              <RegistrationLegalConsent
+                checked={termsAccepted}
+                onChange={setTermsAccepted}
+                termsAndConditions={termsAndConditions}
+                privacyPolicy={privacyPolicy}
+              />
 
-              {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+              {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">{error}</p>}
               <button
                 type="submit"
-                className="btn-primary min-h-11 w-full"
+                className="btn-primary group !h-11 !min-h-0 w-full !rounded-md !px-3 !py-0 text-sm font-bold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] motion-reduce:transition-none"
                 disabled={busy}
               >
-                {busy ? t('Creating account…') : t('Continue')}
+                <span className="inline-flex items-center justify-center gap-2">
+                  {busy ? t('Creating account…') : t('Continue')}
+                  <ArrowRight
+                    size={16}
+                    className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none"
+                    aria-hidden="true"
+                  />
+                </span>
               </button>
             </form>
 
-            <div className="mt-4 text-center text-sm text-stone-600">
+            <div className="mt-2 text-center text-[12px] leading-snug text-stone-500">
               <p>
                 {t('Already have an account?')}{' '}
-                <Link href="/auth/login" className="font-semibold text-crimson-700 underline">{t('Log in')}</Link>
+                <Link
+                  href="/auth/login"
+                  className="inline-flex items-center gap-1 font-medium text-crimson-700 no-underline transition hover:text-crimson-800"
+                >
+                  <LogIn size={13} aria-hidden="true" />
+                  {t('Log in')}
+                </Link>
               </p>
-              <Link href="/" className="mt-2 inline-flex items-center gap-1.5 text-stone-500 hover:text-crimson-700">
-                <Home size={15} aria-hidden="true" />
-                {t('Return to Marketplace')}
+              <Link
+                href="/"
+                className="mt-0.5 inline-flex items-center gap-1 text-stone-600 no-underline transition-colors hover:text-charcoal-900"
+              >
+                <ShoppingBag size={13} aria-hidden="true" />
+                {t('Marketplace')}
               </Link>
             </div>
           </div>
@@ -1320,19 +1402,19 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
           <Link
             href="/"
             aria-label="Cultural Marketplace — home"
-            className="flex items-center justify-center gap-1.5 px-3 py-2"
+            className="flex items-center justify-center gap-2 px-4 py-2.5"
           >
             <img
               src="/images/cultural-marketplace-logo.png"
               alt="Cultural Marketplace Logo"
-              className="h-7 w-auto max-w-[48px] object-contain"
+              className="h-7 w-auto max-w-[74px] object-contain"
             />
             <div className="flex min-w-0 flex-col leading-tight">
-              <p className="text-[13px] font-extrabold tracking-tight">
+              <p className="text-[15px] font-extrabold tracking-tight">
                 <span className="text-[#8B0000]">Cultural</span>{' '}
                 <span className="text-[#FFA500]">Marketplace</span>
               </p>
-              <p className="mt-0.5 text-[5px] font-bold text-[#B00000]">
+              <p className="mt-0.5 text-[6px] font-bold text-[#B00000]">
                 Agusan del Sur Indigenous Crafts and Experiences
               </p>
             </div>
@@ -1340,21 +1422,22 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
           <WeaveDivider pattern="kalinga" className="!h-2" />
 
           <div className="px-5 pb-5 pt-4 text-center">
-            <h1 className="font-serif text-[15px] font-bold leading-tight text-charcoal-900">
-              Create an Artisan Account
+            <h1 className="font-serif text-[18px] font-bold leading-tight text-charcoal-900">
+              Join the Community
             </h1>
-            <p className="mx-auto mt-2 max-w-[285px] text-[8px] leading-[1.4] text-stone-600">
-              Join our community of Indigenous artisans in Agusan del Sur. Share your traditional crafts, showcase your skills, and offer cultural workshops to people who want to learn about your heritage.
+            <p className="mx-auto mt-2 max-w-md text-[12px] leading-[1.4] text-stone-500">
+              Create an artisan account to share your crafts and cultural experiences. Complete artisan verification after signing in to access artisan tools.
             </p>
 
             <div className="mt-4 border-t border-stone-200 pt-2">
-              <h2 className="font-serif text-[17px] font-bold leading-tight text-stone-500">
+            <h2 className="flex items-center justify-center gap-2 font-serif text-[18px] font-bold leading-tight text-stone-500">
+              <ShieldCheck size={17} className="text-ochre-700" aria-hidden="true" />
                 Verify your email
               </h2>
-              <p className="mx-auto mt-2 max-w-[285px] text-[8px] leading-[1.4] text-stone-600">
+              <p className="mx-auto mt-2 max-w-[285px] text-xs leading-[1.4] text-stone-600">
                 We sent a 6-digit code to <b className="text-stone-700">{form.email}</b>. Your artisan account will be created after you verify this email.
               </p>
-              <p id="account-otp-instructions" className="mt-3 text-[7px] text-stone-500">
+              <p id="account-otp-instructions" className="mt-3 text-[10px] text-stone-500">
                 Enter the 6-digit code below to create your Artisan Account
               </p>
 
@@ -1372,7 +1455,7 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
                       pattern="[0-9]"
                       maxLength={1}
                       required
-                      className="h-8 w-[30px] rounded-[5px] border border-stone-300 bg-white text-center text-sm font-semibold text-charcoal-900 transition focus:border-crimson-600 focus:outline-none focus:ring-2 focus:ring-crimson-600/30"
+                      className="h-11 w-[42px] rounded-md border border-stone-300 bg-white text-center text-base font-semibold text-charcoal-900 transition focus:border-crimson-600 focus:outline-none focus:ring-2 focus:ring-crimson-600/30"
                       value={digit}
                       onChange={(event) => updateOtpDigit(index, event.target.value)}
                       onPaste={handleOtpPaste}
@@ -1395,21 +1478,29 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
                   ))}
                 </div>
 
-                {error && <p className="mt-2 rounded border border-red-200 bg-red-50 p-1.5 text-[8px] text-red-700" role="alert">{error}</p>}
-                {info && <p className="mt-2 rounded border border-ochre-200 bg-ochre-50 p-1.5 text-[8px] text-ochre-900" role="status">{info}</p>}
+                {error && <p className="registration-feedback-enter mt-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700" role="alert">{error}</p>}
+                {info && <p className="registration-feedback-enter mt-2 rounded-lg border border-ochre-200 bg-ochre-50 p-3 text-xs text-ochre-900" role="status">{info}</p>}
 
                 <button
                   type="submit"
-                  className="mt-4 h-7 w-full rounded-[3px] bg-[#a00000] text-[8px] font-bold text-white transition hover:bg-[#850000] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="btn-primary group mt-4 !h-11 !min-h-0 w-full !rounded-md !px-3 !py-0 text-sm font-bold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] disabled:opacity-60 motion-reduce:transition-none"
                   disabled={busy}
                 >
-                  {busy ? 'Verifying…' : 'Continue'}
+                  <span className="inline-flex items-center justify-center gap-2">
+                    <ShieldCheck
+                      size={16}
+                      className="transition-transform duration-200 group-hover:scale-110 motion-reduce:transition-none"
+                      aria-hidden="true"
+                    />
+                    {busy ? 'Verifying…' : 'Continue'}
+                  </span>
                 </button>
               </form>
 
-              <div className="mt-2 flex flex-wrap items-center justify-center gap-x-1 text-[7px] leading-tight text-stone-500">
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-x-1 text-[10px] leading-snug text-stone-500">
                 <span>Didn&apos;t receive a code?</span>
-                <button type="button" className="font-semibold text-crimson-700 underline disabled:opacity-50" disabled={busy} onClick={resendAccountOtp}>
+                <button type="button" className="group inline-flex items-center gap-1 font-semibold text-crimson-700 underline transition-colors hover:text-crimson-800 disabled:opacity-50" disabled={busy} onClick={resendAccountOtp}>
+                  <RefreshCw size={11} className="transition-transform duration-300 group-hover:rotate-[-45deg] motion-reduce:transition-none" aria-hidden="true" />
                   Resend code
                 </button>
                 <span aria-hidden="true">·</span>
@@ -1429,14 +1520,23 @@ export default function ArtisanRegistrationForm({ applicant, messages = {} }: {
               </div>
             </div>
 
-            <div className="mt-3 text-center text-[7px] leading-tight text-stone-500">
+            <div className="mt-3 text-center text-[12px] leading-snug text-stone-500">
               <p>
                 Already have an account?{' '}
-                <Link href="/auth/login" className="font-semibold text-crimson-700 underline">Log in</Link>
+                <Link
+                  href="/auth/login"
+                  className="inline-flex items-center gap-1 font-semibold text-crimson-700 no-underline transition hover:text-crimson-800"
+                >
+                  <LogIn size={13} aria-hidden="true" />
+                  Log in
+                </Link>
               </p>
-              <Link href="/" className="mt-0.5 inline-flex items-center gap-1 text-stone-500 hover:text-crimson-700">
-                <Home size={9} aria-hidden="true" />
-                Return to Marketplace
+              <Link
+                href="/"
+                className="mt-0.5 inline-flex items-center gap-1 text-stone-600 no-underline transition-colors hover:text-charcoal-900"
+              >
+                <ShoppingBag size={13} aria-hidden="true" />
+                Marketplace
               </Link>
             </div>
           </div>

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, CircleAlert, Package, Printer } from 'lucide-react';
 import type { Shipment } from '@/lib/types';
 
 // J&T-style 4-step booking wizard: sender → recipient → package → complete.
@@ -97,7 +98,7 @@ export default function ShipWizard({ orderItemId, item, shippingAddress, custome
   if (existingTracking && !shipment) {
     return (
       <div className="card mt-6 p-6 text-center">
-        <p className="text-4xl">📦</p>
+        <Package size={36} className="mx-auto text-ochre-800" aria-hidden="true" />
         <p className="mt-2 font-semibold text-stone-800">This item is already booked for shipping.</p>
         <p className="mt-1 text-stone-500">Tracking: <span className="font-mono font-semibold text-brand-700">{existingTracking}</span></p>
         <Link className="btn-outline mt-4 inline-block" href="/artisan/shipments" prefetch={true}>Manage shipments</Link>
@@ -112,7 +113,7 @@ export default function ShipWizard({ orderItemId, item, shippingAddress, custome
         {STEPS.map((label, i) => (
           <li key={label} className="flex flex-1 items-center gap-2">
             <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${i < step ? 'bg-ochre-500 text-charcoal-950' : i === step ? 'bg-crimson-600 text-white' : 'bg-stone-200 text-stone-500'}`}>
-              {i < step ? '✓' : i + 1}
+              {i < step ? <Check size={15} aria-hidden="true" /> : i + 1}
             </span>
             <span className={`hidden text-sm sm:block ${i === step ? 'font-semibold text-crimson-700' : 'text-stone-400'}`}>{label}</span>
             {i < 3 && <span className={`h-0.5 flex-1 ${i < step ? 'bg-ochre-400' : 'bg-stone-200'}`} />}
@@ -160,7 +161,12 @@ export default function ShipWizard({ orderItemId, item, shippingAddress, custome
           <div className="rounded-xl bg-stone-50 p-3 text-sm text-stone-600">
             <p className="font-semibold text-stone-800">{item.name} × {item.quantity}{item.variant ? ` (${item.variant})` : ''}</p>
             <p className="mt-1">Declared value: <b>₱{declaredValue.toFixed(2)}</b> (auto-computed from the order)</p>
-            {declaredValue > 10000 && <p className="mt-1 text-ochre-800 font-medium">⚠ High-value item — J&T recommends purchasing insurance for items above ₱10,000.</p>}
+            {declaredValue > 10000 && (
+              <p className="mt-1 flex items-start gap-1 text-ochre-800 font-medium">
+                <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span>High-value item — J&amp;T recommends purchasing insurance for items above ₱10,000.</span>
+              </p>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -191,7 +197,7 @@ export default function ShipWizard({ orderItemId, item, shippingAddress, custome
       {/* Step 4: complete */}
       {step === 3 && shipment && (
         <section className="card mt-6 p-6 text-center">
-          <p className="text-5xl">✅</p>
+          <CheckCircle2 size={48} className="mx-auto text-emerald-600" aria-hidden="true" />
           <h2 className="mt-2 font-serif text-xl font-bold text-brand-900">Order complete!</h2>
           <p className="mt-1 text-sm text-stone-500">The customer has been notified. Drop the parcel at any J&T Express branch with this tracking number:</p>
           <p className="mt-4 rounded-xl bg-brand-50 py-4 font-mono text-2xl font-bold tracking-wider text-brand-800">{shipment.tracking_number}</p>
@@ -202,7 +208,10 @@ export default function ShipWizard({ orderItemId, item, shippingAddress, custome
             <div className="flex justify-between"><dt>Declared value</dt><dd>₱{shipment.declared_value.toFixed(2)}</dd></div>
           </dl>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Link className="btn-outline" href={`/artisan/orders/${orderItemId}/waybill`} prefetch={true}>🖨 Print waybill</Link>
+            <Link className="btn-outline" href={`/artisan/orders/${orderItemId}/waybill`} prefetch={true}>
+              <Printer size={15} aria-hidden="true" />
+              Print waybill
+            </Link>
             <Link className="btn-primary" href="/artisan/shipments" prefetch={true}>Manage shipments</Link>
           </div>
         </section>
@@ -211,9 +220,15 @@ export default function ShipWizard({ orderItemId, item, shippingAddress, custome
       {/* Navigation */}
       {step < 3 && (
         <div className="mt-6 flex justify-between">
-          <button className="btn-outline" disabled={step === 0} onClick={() => { setError(''); setStep((x) => x - 1); }}>← Back</button>
+          <button className="btn-outline" disabled={step === 0} onClick={() => { setError(''); setStep((x) => x - 1); }}>
+            <ArrowLeft size={15} aria-hidden="true" />
+            Back
+          </button>
           {step < 2 ? (
-            <button className="btn-primary" onClick={next}>Continue →</button>
+            <button className="btn-primary" onClick={next}>
+              Continue
+              <ArrowRight size={15} aria-hidden="true" />
+            </button>
           ) : (
             <button className="btn-primary" disabled={busy} onClick={confirm}>{busy ? 'Booking…' : 'Confirm & book shipment'}</button>
           )}

@@ -2,7 +2,20 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Mail,
+  Phone,
+  RotateCw,
+  ShieldCheck,
+  UserRound,
+} from 'lucide-react';
 import { LogoLoadingOverlay } from '@/components/LogoLoading';
+import RegistrationRoleTabs from '@/components/RegistrationRoleTabs';
+import RegistrationLegalConsent from './RegistrationLegalConsent';
 
 type FieldState = 'empty' | 'valid' | 'invalid';
 
@@ -22,13 +35,26 @@ const HINT: Record<FieldState, string> = {
   invalid: 'text-crimson-600 font-medium',
 };
 
-export default function CustomerRegisterForm() {
+const FIELD_ICON_CLASS =
+  'pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400 transition-all duration-200 group-focus-within:scale-110 group-focus-within:text-crimson-700 motion-reduce:transition-none';
+
+export default function CustomerRegisterForm({
+  termsAndConditions,
+  privacyPolicy,
+}: {
+  termsAndConditions: string;
+  privacyPolicy: string;
+}) {
   const router = useRouter();
 
   const [step, setStep] = useState<1 | 2>(1);
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [passwordConfirmationVisible, setPasswordConfirmationVisible] = useState(false);
 
   const [form, setForm] = useState({
     first_name: '',
+    middle_name: '',
+    no_middle_name: false,
     last_name: '',
     email: '',
     phone: '',
@@ -167,31 +193,32 @@ export default function CustomerRegisterForm() {
     return (
       <form
         onSubmit={verifyOtp}
-        className="mx-auto mt-4 w-full min-w-0 space-y-3"
+        className="registration-step-enter mx-auto mt-4 w-full min-w-0 space-y-4"
       >
-        <p className="break-words rounded-lg border border-ochre-200 bg-ochre-50 px-2 py-2 text-[8px] font-medium text-charcoal-900">
+        <p className="break-words rounded-lg border border-ochre-200 bg-ochre-50 px-3 py-2 text-xs font-medium text-charcoal-900">
           We emailed a 6-digit code to <b>{form.email}</b>. It may take a minute to arrive.
         </p>
 
         {error && (
-          <p className="rounded-lg bg-red-50 px-2 py-2 text-[8px] text-red-700">
+          <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
             {error}
           </p>
         )}
 
         {info && (
-          <p className="rounded-lg border border-ochre-200 bg-ochre-50 px-2 py-2 text-[8px] font-medium text-ochre-900">
+          <p className="rounded-lg border border-ochre-200 bg-ochre-50 px-3 py-2 text-xs font-medium text-ochre-900">
             {info}
           </p>
         )}
 
         <div className="min-w-0">
-          <label className="mb-0.5 block text-[7px] font-medium text-stone-700">
+          <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-stone-600">
+            <ShieldCheck size={14} className="text-ochre-700" aria-hidden="true" />
             6-digit code
           </label>
 
           <input
-            className="input !h-[22px] !min-h-0 w-full min-w-0 !rounded-[4px] !px-2 !py-0 text-center !text-[9px] tracking-[0.4em]"
+            className="input !h-11 !min-h-0 w-full min-w-0 !rounded-md !px-3 !py-0 text-center !text-base tracking-[0.4em]"
             value={otp}
             onChange={(e) =>
               setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))
@@ -203,26 +230,40 @@ export default function CustomerRegisterForm() {
             required
           />
 
-          <p className="mt-0.5 text-[6px] text-stone-500">
+          <p className="mt-1 text-[10px] text-stone-500">
             The code expires in 10 minutes.
           </p>
         </div>
 
         <button
-          className="btn-primary !h-[20px] !min-h-0 w-full !rounded-[4px] !py-0 !text-[8px]"
+          className="btn-primary group !h-11 !min-h-0 w-full !rounded-md !px-3 !py-0 text-sm font-bold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] motion-reduce:transition-none"
           disabled={busy}
           type="submit"
         >
-          {busy ? 'Verifying…' : 'Verify & create account'}
+          <span className="inline-flex items-center justify-center gap-2">
+            <ShieldCheck
+              size={16}
+              className="transition-transform duration-200 group-hover:scale-110 motion-reduce:transition-none"
+              aria-hidden="true"
+            />
+            {busy ? 'Verifying…' : 'Verify & create account'}
+          </span>
         </button>
 
         <button
           type="button"
-          className="btn-outline !h-[20px] !min-h-0 w-full !rounded-[4px] !py-0 !text-[8px]"
+          className="btn-outline group !h-11 !min-h-0 w-full !rounded-md !px-3 !py-0 text-sm font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.98] motion-reduce:transition-none"
           onClick={resend}
           disabled={busy}
         >
-          Resend code
+          <span className="inline-flex items-center justify-center gap-2">
+            <RotateCw
+              size={15}
+              className="transition-transform duration-300 group-hover:rotate-[-45deg] motion-reduce:transition-none"
+              aria-hidden="true"
+            />
+            Resend code
+          </span>
         </button>
       </form>
     );
@@ -230,67 +271,108 @@ export default function CustomerRegisterForm() {
 
   // STEP 1: Registration Form
   return (
-    <form
-      onSubmit={submitDetails}
-      className="mx-auto mt-4 w-full min-w-0 space-y-3"
-      noValidate
-      aria-busy={busy}
-    >
-      {busy && <LogoLoadingOverlay message="Creating your account…" />}
-      {error && (
-        <p className="rounded-lg bg-red-50 px-2 py-2 text-[8px] text-red-700">
-          {error}
-        </p>
-      )}
+    <>
+      <RegistrationRoleTabs activeRole="buyer" />
+      <form
+        onSubmit={submitDetails}
+        className="registration-step-enter mx-auto mt-4 w-full min-w-0 space-y-4"
+        noValidate
+        aria-busy={busy}
+      >
+        {busy && <LogoLoadingOverlay message="Creating your account…" />}
+        {error && (
+          <p className="registration-feedback-enter rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+            {error}
+          </p>
+        )}
 
-      {/* First and Last Name */}
+      {/* Name */}
       <div className="grid min-w-0 grid-cols-2 gap-2">
         <div className="min-w-0">
-          <label className="mb-0.5 block text-[7px] font-medium text-stone-700">
+          <label className="mb-1 block text-xs font-medium text-stone-600">
             First name
           </label>
 
-          <input
-            className="input !h-[18px] !min-h-0 w-full min-w-0 !rounded-[4px] !px-1.5 !py-0 !text-[8px]"
-            value={form.first_name}
-            onChange={(e) => set('first_name', e.target.value)}
-            autoComplete="given-name"
-            required
-          />
+          <div className="group relative">
+            <UserRound size={14} className={FIELD_ICON_CLASS} aria-hidden="true" />
+            <input
+              className="input !h-8 !min-h-0 w-full min-w-0 !rounded-md !py-0 !pl-8 !pr-2 !text-base"
+              value={form.first_name}
+              onChange={(e) => set('first_name', e.target.value)}
+              autoComplete="given-name"
+              required
+            />
+          </div>
         </div>
 
         <div className="min-w-0">
-          <label className="mb-0.5 block text-[7px] font-medium text-stone-700">
+          <label className="mb-1 block text-xs font-medium text-stone-600">
+            Middle name
+          </label>
+
+          <div className="group relative">
+            <UserRound size={14} className={FIELD_ICON_CLASS} aria-hidden="true" />
+            <input
+              className="input !h-8 !min-h-0 w-full min-w-0 !rounded-md !py-0 !pl-8 !pr-2 !text-base"
+              value={form.middle_name}
+              onChange={(e) => set('middle_name', e.target.value)}
+              autoComplete="additional-name"
+              maxLength={100}
+              disabled={form.no_middle_name}
+            />
+          </div>
+          <label className="mt-1 flex items-center gap-2 text-[10px] leading-snug text-stone-600">
+            <input
+              type="checkbox"
+              checked={form.no_middle_name}
+              onChange={(e) => {
+                set('no_middle_name', e.target.checked);
+                if (e.target.checked) set('middle_name', '');
+              }}
+              className="h-4 w-4 shrink-0 accent-crimson-600 transition-transform duration-150 checked:scale-105 motion-reduce:transition-none"
+            />
+            I don&apos;t have a middle name
+          </label>
+        </div>
+
+        <div className="col-span-2 min-w-0">
+          <label className="mb-1 block text-xs font-medium text-stone-600">
             Last name
           </label>
 
-          <input
-            className="input !h-[18px] !min-h-0 w-full min-w-0 !rounded-[4px] !px-1.5 !py-0 !text-[8px]"
-            value={form.last_name}
-            onChange={(e) => set('last_name', e.target.value)}
-            autoComplete="family-name"
-            required
-          />
+          <div className="group relative">
+            <UserRound size={14} className={FIELD_ICON_CLASS} aria-hidden="true" />
+            <input
+              className="input !h-8 !min-h-0 w-full min-w-0 !rounded-md !py-0 !pl-8 !pr-2 !text-base"
+              value={form.last_name}
+              onChange={(e) => set('last_name', e.target.value)}
+              autoComplete="family-name"
+              required
+            />
+          </div>
         </div>
       </div>
 
       {/* Email */}
       <div className="min-w-0">
-        <label className="mb-0.5 block text-[7px] font-medium text-stone-700">
+        <label className="mb-1 block text-xs font-medium text-stone-600">
           Email
         </label>
 
-        <input
-          className={`input !h-[18px] !min-h-0 w-full min-w-0 !rounded-[4px] !px-1.5 !py-0 !text-[8px] ${RING[emailState]}`}
-          type="email"
-          value={form.email}
-          onChange={(e) => set('email', e.target.value)}
-          autoComplete="email"
-          required
-        />
+        <div className="group relative">
+          <Mail size={14} className={FIELD_ICON_CLASS} aria-hidden="true" />
+          <input
+            className={`input !h-8 !min-h-0 w-full min-w-0 !rounded-md !py-0 !pl-8 !pr-3 !text-base ${RING[emailState]}`}
+            type="email"
+            value={form.email}
+            onChange={(e) => set('email', e.target.value)}
+            autoComplete="email"
+            required
+          />
+        </div>
 
         {emailState !== 'empty' && (
-          <p className={`mt-0.5 text-[6px] leading-tight ${HINT[emailState]}`}>
+          <p className={`mt-1 text-[10px] leading-snug transition-colors duration-200 motion-reduce:transition-none ${HINT[emailState]}`}>
             {emailOk
               ? 'Looks good ✓'
               : 'Please use a full address, e.g. you@example.com'}
@@ -300,22 +382,25 @@ export default function CustomerRegisterForm() {
 
       {/* Mobile Number */}
       <div className="min-w-0">
-        <label className="mb-0.5 block text-[7px] font-medium text-stone-700">
+        <label className="mb-1 block text-xs font-medium text-stone-600">
           Mobile number
         </label>
 
-        <input
-          className={`input !h-[18px] !min-h-0 w-full min-w-0 !rounded-[4px] !px-1.5 !py-0 !text-[8px] ${RING[phoneState]}`}
-          type="tel"
-          value={form.phone}
-          onChange={(e) => set('phone', e.target.value)}
-          inputMode="numeric"
-          autoComplete="tel"
-          maxLength={11}
-          required
-        />
+        <div className="group relative">
+          <Phone size={14} className={FIELD_ICON_CLASS} aria-hidden="true" />
+          <input
+            className={`input !h-8 !min-h-0 w-full min-w-0 !rounded-md !py-0 !pl-8 !pr-3 !text-base ${RING[phoneState]}`}
+            type="tel"
+            value={form.phone}
+            onChange={(e) => set('phone', e.target.value)}
+            inputMode="numeric"
+            autoComplete="tel"
+            maxLength={11}
+            required
+          />
+        </div>
 
-        <p className={`mt-0.5 text-[6px] leading-tight ${HINT[phoneState]}`}>
+        <p className={`mt-1 text-[10px] leading-snug transition-colors duration-200 motion-reduce:transition-none ${HINT[phoneState]}`}>
           {phoneOk
             ? 'Looks good ✓'
             : '11 digits starting with 09 — we use this for delivery coordination'}
@@ -325,41 +410,65 @@ export default function CustomerRegisterForm() {
       {/* Password and Confirmation */}
       <div className="grid min-w-0 grid-cols-2 gap-2">
         <div className="min-w-0">
-          <label className="mb-0.5 block text-[7px] font-medium text-stone-700">
+          <label className="mb-1 block text-xs font-medium text-stone-600">
             Password
           </label>
 
-          <input
-            className={`input !h-[18px] !min-h-0 w-full min-w-0 !rounded-[4px] !px-1.5 !py-0 !text-[8px] ${RING[passState]}`}
-            type="password"
-            value={form.password}
-            onChange={(e) => set('password', e.target.value)}
-            autoComplete="new-password"
-            required
-          />
+          <div className="group relative">
+            <KeyRound size={14} className={FIELD_ICON_CLASS} aria-hidden="true" />
+            <input
+              className={`input !h-8 !min-h-0 w-full min-w-0 !rounded-md !py-0 !pl-8 !pr-9 !text-base ${RING[passState]}`}
+              type={passwordVisible ? 'text' : 'password'}
+              value={form.password}
+              onChange={(e) => set('password', e.target.value)}
+              autoComplete="new-password"
+              required
+            />
+            <button
+              type="button"
+              aria-label={passwordVisible ? 'Hide password' : 'Show password'}
+              aria-pressed={passwordVisible}
+              className="absolute inset-y-0 right-1 flex items-center rounded-md px-1 text-stone-500 transition-transform duration-150 hover:scale-110 hover:text-crimson-700 active:scale-95 motion-reduce:transition-none"
+              onClick={() => setPasswordVisible((visible) => !visible)}
+            >
+              {passwordVisible ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
 
-          <p className={`mt-0.5 text-[6px] leading-tight ${HINT[passState]}`}>
+          <p className={`mt-1 text-[10px] leading-snug transition-colors duration-200 motion-reduce:transition-none ${HINT[passState]}`}>
             {passOk ? 'Looks good ✓' : 'Must be 8+ characters'}
           </p>
         </div>
 
         <div className="min-w-0">
-          <label className="mb-0.5 block text-[7px] font-medium text-stone-700">
+          <label className="mb-1 block text-xs font-medium text-stone-600">
             Confirm password
           </label>
 
-          <input
-            className={`input !h-[18px] !min-h-0 w-full min-w-0 !rounded-[4px] !px-1.5 !py-0 !text-[8px] ${RING[matchState]}`}
-            type="password"
-            value={form.password_confirmation}
-            onChange={(e) =>
-              set('password_confirmation', e.target.value)
-            }
-            autoComplete="new-password"
-            required
-          />
+          <div className="group relative">
+            <KeyRound size={14} className={FIELD_ICON_CLASS} aria-hidden="true" />
+            <input
+              className={`input !h-8 !min-h-0 w-full min-w-0 !rounded-md !py-0 !pl-8 !pr-9 !text-base ${RING[matchState]}`}
+              type={passwordConfirmationVisible ? 'text' : 'password'}
+              value={form.password_confirmation}
+              onChange={(e) =>
+                set('password_confirmation', e.target.value)
+              }
+              autoComplete="new-password"
+              required
+            />
+            <button
+              type="button"
+              aria-label={passwordConfirmationVisible ? 'Hide confirmation password' : 'Show confirmation password'}
+              aria-pressed={passwordConfirmationVisible}
+              className="absolute inset-y-0 right-1 flex items-center rounded-md px-1 text-stone-500 transition-transform duration-150 hover:scale-110 hover:text-crimson-700 active:scale-95 motion-reduce:transition-none"
+              onClick={() => setPasswordConfirmationVisible((visible) => !visible)}
+            >
+              {passwordConfirmationVisible ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
 
-          <p className={`mt-0.5 text-[6px] leading-tight ${HINT[matchState]}`}>
+          <p className={`mt-1 text-[10px] leading-snug transition-colors duration-200 motion-reduce:transition-none ${HINT[matchState]}`}>
             {matchOk
               ? 'Passwords match ✓'
               : form.password_confirmation
@@ -369,30 +478,30 @@ export default function CustomerRegisterForm() {
         </div>
       </div>
 
-      {/* Terms and Conditions */}
-      <label className="flex min-w-0 items-start gap-1.5 text-[7px] leading-tight text-stone-600">
-        <input
-          type="checkbox"
-          className="mt-0.5 h-2.5 w-2.5 shrink-0 accent-[#8B0000]"
-          checked={form.terms}
-          onChange={(e) => set('terms', e.target.checked)}
-          required
-        />
-
-        <span className="min-w-0">
-          I agree to the Terms &amp; Conditions and Privacy Policy
-        </span>
-      </label>
+      <RegistrationLegalConsent
+        checked={form.terms}
+        onChange={(checked) => set('terms', checked)}
+        termsAndConditions={termsAndConditions}
+        privacyPolicy={privacyPolicy}
+      />
 
       {/* Submit */}
       <button
-        className="btn-primary !h-[18px] !min-h-0 w-full !rounded-[4px] !py-0 !text-[7px] font-bold"
+        className="btn-primary group !h-11 !min-h-0 w-full !rounded-md !px-3 !py-0 text-sm font-bold transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] motion-reduce:transition-none"
         disabled={busy}
         type="submit"
       >
-        {busy ? 'Creating your account…' : 'Continue'}
+        <span className="inline-flex items-center justify-center gap-2">
+          {busy ? 'Creating your account…' : 'Continue'}
+          <ArrowRight
+            size={16}
+            className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none"
+            aria-hidden="true"
+          />
+        </span>
       </button>
 
-    </form>
+      </form>
+    </>
   );
 }

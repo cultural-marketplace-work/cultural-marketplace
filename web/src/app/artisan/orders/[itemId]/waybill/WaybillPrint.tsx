@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import type { Shipment } from '@/lib/types';
+import { Printer } from 'lucide-react';
 
 // Printable 4x6in-style waybill. Barcode is generated locally as an inline SVG
 // (Code 39 — every digit maps to 5 bars; printable without any external lib).
@@ -85,7 +86,10 @@ export default function WaybillPrint({ shipment }: { shipment: Shipment }) {
       </div>
 
       <div className="my-6 flex justify-center gap-3 print:hidden">
-        <button className="btn-primary" onClick={() => window.print()}>🖨 Print</button>
+        <button className="btn-primary" onClick={() => window.print()}>
+          <Printer size={15} aria-hidden="true" />
+          Print
+        </button>
         <Link className="btn-outline" href="/artisan/shipments" prefetch={true}>Back to shipments</Link>
       </div>
 

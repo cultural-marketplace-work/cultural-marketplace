@@ -4,7 +4,7 @@ import { createSession } from '@/lib/auth';
 
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as { email?: string; password?: string };
+    const body = (await req.json()) as { email?: string; password?: string; rememberMe?: boolean };
     const email = (body.email ?? '').trim().toLowerCase();
     const password = body.password ?? '';
     if (!email || !password) {
@@ -14,7 +14,10 @@ export async function POST(req: Request) {
     if (!user || !(await verifyPassword(password, user.password))) {
       return NextResponse.json({ status: 'error', message: "That email or password isn't right. Please double-check and try again." }, { status: 401 });
     }
-    await createSession({ id: user.id, name: user.name, role: user.role, email: user.email, profile_picture: user.profile_picture });
+    await createSession(
+      { id: user.id, name: user.name, role: user.role, email: user.email, profile_picture: user.profile_picture },
+      body.rememberMe === true
+    );
     try {
       await logActivity({
         userId: user.id, role: user.role, userName: user.name, action: 'login',

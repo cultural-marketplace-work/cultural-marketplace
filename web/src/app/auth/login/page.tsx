@@ -51,11 +51,11 @@ export default async function LoginPage() {
         <div className="px-5 pb-5 pt-4">
           {/* Page Heading */}
           <div className="text-center">
-            <h2 className="font-serif text-[18px] font-bold leading-tight text-charcoal-900">
+            <h2 className="font-serif text-[20px] font-bold leading-tight text-charcoal-900">
               Welcome to our Community!
             </h2>
 
-            <p className="mx-auto mt-2 max-w-md text-[9px] leading-[1.4] text-stone-500">
+            <p className="mx-auto mt-2 max-w-md text-[10px] leading-[1.4] text-stone-500">
               Explore authentic Indigenous crafts, learn about their cultural
               stories, and connect with local artisans. Sign in to access your
               account and enjoy all the features of our marketplace.
@@ -68,24 +68,19 @@ export default async function LoginPage() {
           </div>
 
           {/* Register Links */}
-          <div className="mt-2 space-y-0.5 text-center text-[8px] leading-snug text-stone-500">
+          <div className="mt-2 space-y-0.5 text-center text-[12px] leading-snug text-stone-500">
             <p>
               New to our marketplace?{' '}
               <Link
                 className="text-stone-600 underline transition hover:text-crimson-700"
                 href="/auth/register"
               >
-                Create a Buyer Account
+                Create Account
               </Link>
             </p>
 
             <p>
-              <Link
-                className="text-stone-600 underline transition hover:text-crimson-700"
-                href="/auth/register-artisan"
-              >
-                Register as an Artisan
-              </Link>
+              
               {' · '}
               <Link
                 className="text-stone-600 underline transition hover:text-crimson-700"

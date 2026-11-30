@@ -2,12 +2,16 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { ArrowLeft, Eye, EyeOff, KeyRound, LogIn, Mail } from 'lucide-react';
+import { LogoLoadingOverlay } from '@/components/LogoLoading';
 
 export default function LoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -21,11 +25,12 @@ export default function LoginForm() {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, rememberMe }),
       });
       const data = await res.json();
 
       if (data.status === 'success') {
+        setBusy(false);
         router.push(data.redirect);
         router.refresh();
       } else {
@@ -39,60 +44,108 @@ export default function LoginForm() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">{error}</p>}
+    <form onSubmit={submit} className="login-form-enter space-y-4">
+      {busy && <LogoLoadingOverlay message="Signing in…" />}
+      {error && (
+        <p
+          className="login-error-enter rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700"
+          role="alert"
+        >
+          {error}
+        </p>
+      )}
 
       <div>
         <label htmlFor="login-email" className="mb-1 block text-xs font-medium text-stone-600">Email</label>
-        <input
-          id="login-email"
-          className="input !h-11 !rounded-md !px-3 !py-0 !text-base"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          autoComplete="email"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          required
-        />
+        <div className="group relative">
+          <Mail
+            size={17}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 transition-all duration-200 group-focus-within:scale-110 group-focus-within:text-[#9E0000] motion-reduce:transition-none"
+            aria-hidden="true"
+          />
+          <input
+            id="login-email"
+            className="input !h-11 !rounded-md !py-0 !pl-10 !pr-3 !text-base"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            required
+          />
+        </div>
       </div>
 
       <div>
         <label htmlFor="login-password" className="mb-1 block text-xs font-medium text-stone-600">Password</label>
-        <input
-          id="login-password"
-          className="input !h-11 !rounded-md !px-3 !py-0 !text-base"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="current-password"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          required
-        />
+        <div className="group relative">
+          <KeyRound
+            size={17}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 transition-all duration-200 group-focus-within:scale-110 group-focus-within:text-[#9E0000] motion-reduce:transition-none"
+            aria-hidden="true"
+          />
+          <input
+            id="login-password"
+            className="input !h-11 !rounded-md !py-0 !pl-10 !pr-10 !text-base"
+            type={passwordVisible ? 'text' : 'password'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            required
+          />
+          <button
+            type="button"
+            aria-label={passwordVisible ? 'Hide password' : 'Show password'}
+            aria-pressed={passwordVisible}
+            className="absolute inset-y-0 right-2 flex items-center rounded-md px-1 text-stone-500 transition-transform duration-150 hover:scale-110 hover:text-crimson-700 active:scale-95 motion-reduce:transition-none"
+            onClick={() => setPasswordVisible((visible) => !visible)}
+          >
+            {passwordVisible ? <EyeOff size={17} /> : <Eye size={17} />}
+          </button>
+        </div>
       </div>
 
-      <label htmlFor="login-policies" className="flex items-start gap-2 text-xs leading-5 text-stone-600">
+      <label className="flex items-center gap-2 text-xs text-stone-600">
         <input
-          id="login-policies"
           type="checkbox"
-          className="mt-1 h-4 w-4 shrink-0 accent-[#8B0000]"
-          checked={acceptedPolicies}
-          onChange={(e) => setAcceptedPolicies(e.target.checked)}
-          required
+          className="h-4 w-4 accent-[#8B0000] transition-transform duration-150 checked:scale-105 motion-reduce:transition-none"
+          checked={rememberMe}
+          onChange={(e) => setRememberMe(e.target.checked)}
         />
-        <span>I have read and agree to the Privacy Policy and Terms &amp; Conditions.</span>
+        <span>Remember me</span>
       </label>
 
       <button
-        className="btn-primary w-full !h-11 !min-h-0 !rounded-md !bg-[#9E0000] !px-3 !py-0 text-sm font-bold hover:!bg-[#8B0000] disabled:opacity-60"
+        className="btn-primary group w-full !h-11 !min-h-0 !rounded-md !bg-[#9E0000] !px-3 !py-0 text-sm font-bold transition-all duration-200 hover:-translate-y-0.5 hover:!bg-[#8B0000] hover:shadow-md active:translate-y-0 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9E0000] disabled:opacity-60 motion-reduce:transition-none"
         disabled={busy}
         type="submit"
       >
-        {busy ? 'Signing in…' : 'Sign In'}
+        <span className="inline-flex items-center justify-center gap-2">
+          <LogIn
+            size={17}
+            className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none"
+            aria-hidden="true"
+          />
+          {busy ? 'Signing in…' : 'Sign In'}
+        </span>
       </button>
+
+      <Link
+        href="/"
+        className="group mx-auto flex w-fit items-center gap-2 text-xs font-medium text-stone-600 transition-colors duration-200 hover:text-[#9E0000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9E0000] motion-reduce:transition-none"
+      >
+        <ArrowLeft
+          size={16}
+          className="transition-transform duration-200 group-hover:-translate-x-0.5 motion-reduce:transition-none"
+          aria-hidden="true"
+        />
+        <span>Return to Marketplace</span>
+      </Link>
     </form>
   );
 }

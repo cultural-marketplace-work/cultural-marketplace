@@ -1,7 +1,16 @@
 import ArtisanRegistrationForm from '@/components/ArtisanRegistrationForm';
-import { listArtisanUiTranslations } from '@/lib/db';
+import { getSettings, listArtisanUiTranslations } from '@/lib/db';
 
 export default async function ArtisanRegisterPage() {
-  const messages = await listArtisanUiTranslations('ceb');
-  return <ArtisanRegistrationForm messages={messages} />;
+  const [messages, settings] = await Promise.all([
+    listArtisanUiTranslations('ceb'),
+    getSettings(),
+  ]);
+  return (
+    <ArtisanRegistrationForm
+      messages={messages}
+      termsAndConditions={settings.terms_conditions ?? ''}
+      privacyPolicy={settings.privacy_policy ?? ''}
+    />
+  );
 }
