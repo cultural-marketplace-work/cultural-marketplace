@@ -265,7 +265,7 @@ async function CategoryPanel() {
         <>
           <div className="space-y-3">
             {cats.map((c, i) => (
-              <div key={c.category}>
+              <div key={`${c.category}-${i}`}>
                 <div className="flex items-baseline justify-between gap-2 text-sm">
                   <span className="min-w-0 truncate text-stone-700">{c.category}</span>
                   <span className="shrink-0 text-stone-500"><b className="text-stone-700">{peso(c.revenue)}</b> · {c.units} sold</span>

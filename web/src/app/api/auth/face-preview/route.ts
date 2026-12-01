@@ -50,7 +50,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       status: 'error',
       match: false,
-      message: 'Human.js face comparison is unavailable. You may continue; an admin will review your ID and selfie.',
+      message: 'Human.js face comparison is unavailable. The selfie image is not saved; an admin will review your ID and application documents.',
     }, { status: 500 });
   }
 }

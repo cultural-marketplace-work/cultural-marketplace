@@ -236,7 +236,7 @@ html {
 .logo-loader-backdrop {
   background: rgba(155, 155, 155, 0.12);
   -webkit-backdrop-filter: blur(9px) brightness(0.38);
-  backdrop-filter: blur(4px) brightness(0.38);
+  backdrop-filter: blur(9px) brightness(0.38);
 }
 
 .logo-loader-panel {
