@@ -35,6 +35,12 @@ export default async function AdminArtisanReviewPage({ params }: { params: Promi
       indigenousAffiliation: artisan.indigenous_affiliation,
     });
   const summary = rulesSummary(rules);
+  const selfieSubmitted = Boolean(
+    artisan.selfie_path ||
+    artisan.face_matched !== null ||
+    artisan.liveness_status ||
+    artisan.liveness_challenges?.length,
+  );
 
   // Signed URLs (5 min) for every submitted evidence image.
   const evidenceSources = [
@@ -44,7 +50,6 @@ export default async function AdminArtisanReviewPage({ params }: { params: Promi
     { key: 'proof', label: 'Proof of craft', path: artisan.proof_of_craft_path, mediaType: artisan.proof_of_craft_media_type },
     { key: 'sample1', label: 'Product sample 1', path: artisan.product_sample_1_path },
     { key: 'sample2', label: 'Product sample 2', path: artisan.product_sample_2_path },
-    { key: 'selfie', label: 'Live selfie', path: artisan.selfie_path },
   ];
   const evidence = await Promise.all(
     evidenceSources.map(async (e) => {
@@ -110,6 +115,7 @@ export default async function AdminArtisanReviewPage({ params }: { params: Promi
         productCount={products.length}
         rules={rules}
         ruleSummary={summary}
+        selfieSubmitted={selfieSubmitted}
         evidence={evidence}
       />
     </main>

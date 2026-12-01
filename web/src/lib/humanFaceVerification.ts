@@ -1,12 +1,13 @@
 import sharp from 'sharp';
-import HumanLibrary from '@vladmandic/human';
+import { Human as HumanLibrary } from '../../node_modules/@vladmandic/human/dist/human.node-wasm.js';
 import type { Config as HumanConfig } from '@vladmandic/human';
+import type HumanType from '@vladmandic/human';
 import type { StoredEmbedding } from './faceEmbeddings';
 
 export const HUMAN_FACE_EMBEDDING_SIZE = 1024;
 export const HUMAN_FACE_MATCH_THRESHOLD = 0.5;
 
-type HumanInstance = InstanceType<typeof HumanLibrary>;
+type HumanInstance = HumanType;
 type HumanFace = Awaited<ReturnType<HumanInstance['detect']>>['face'][number];
 
 export type HumanFaceComparison =

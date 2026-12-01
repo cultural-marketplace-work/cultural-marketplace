@@ -222,7 +222,7 @@ export async function POST(req: Request) {
       },
     });
     if (liveness.status !== 'passed') {
-      notes.push('Active liveness challenges were not completed; admin must review the selfie manually.');
+      notes.push('Active liveness challenges were not completed; admin must review the application evidence.');
     }
 
     const [idFrontBuf, idBackBuf, selfieBuf, affiliationBuf, proofBuf, s1Buf, s2Buf] = await Promise.all([
@@ -270,7 +270,7 @@ export async function POST(req: Request) {
       if (verify.match) selfieEmbedding = verify.selfie_embedding;
       if (!verify.match) {
         await safeLogFaceAttempt({ email: d.email, result: 'no_match', distance: verify.distance, confidence: verify.similarity, detail: { step: 'verify', model: 'human.js' } });
-        notes.push(`Human.js face match score ${Math.round(verify.similarity * 100)}% — submitted for manual admin review.`);
+        notes.push(`Human.js face match score ${Math.round(verify.similarity * 100)}% — admin review is required. The selfie image is not retained.`);
       } else {
         await safeLogFaceAttempt({ email: d.email, result: 'match', distance: verify.distance, confidence: verify.similarity, detail: { step: 'verify', model: 'human.js' } });
       }
@@ -279,7 +279,7 @@ export async function POST(req: Request) {
       notes.push('Human.js face check could not complete; admin review is required.');
     } else if (verify.status === 'no_face') {
       await safeLogFaceAttempt({ email: d.email, result: 'error', detail: { step: 'verify', message: verify.message } });
-      notes.push(`Human.js could not verify the ID/selfie (${verify.message}) — submitted for manual admin review.`);
+      notes.push(`Human.js could not verify the ID/selfie (${verify.message}) — admin review is required. The selfie image is not retained.`);
     }
 
     let duplicateOf: number | null = null;
@@ -291,7 +291,7 @@ export async function POST(req: Request) {
           result: 'error',
           detail: { step: 'duplicate', message: 'No biometric-template encryption secret is configured.' },
         });
-        notes.push('Secure duplicate-face check was unavailable; admin must review the selfie manually.');
+        notes.push('Secure duplicate-face check was unavailable; admin must review the application evidence.');
         selfieEmbedding = null;
       } else try {
         const stored = await listFaceEmbeddings();
@@ -316,7 +316,7 @@ export async function POST(req: Request) {
       } catch (cause) {
         const message = cause instanceof Error ? cause.message : 'Unknown biometric template error.';
         await safeLogFaceAttempt({ email: d.email, result: 'error', detail: { step: 'duplicate', message } });
-        notes.push('Secure duplicate-face check was unavailable; admin must review the selfie manually.');
+        notes.push('Secure duplicate-face check was unavailable; admin must review the application evidence.');
       }
     } else {
       await safeLogFaceAttempt({
@@ -349,7 +349,6 @@ export async function POST(req: Request) {
 
     let idFrontPath: string | null = null;
     let idBackPath: string | null = null;
-    let selfiePath: string | null = null;
     let affiliationPath: string | null = null;
     let proofPath: string | null = null;
     let s1Path: string | null = null;
@@ -371,10 +370,9 @@ export async function POST(req: Request) {
         return null;
       }
     };
-    [idFrontPath, idBackPath, selfiePath, affiliationPath, proofPath, s1Path, s2Path] = await Promise.all([
+    [idFrontPath, idBackPath, affiliationPath, proofPath, s1Path, s2Path] = await Promise.all([
       uploadOne(idFront, idFrontBuf, 'id-front'),
       uploadOne(idBack, idBackBuf, 'id-back'),
-      uploadOne(selfie, selfieBuf, 'selfie'),
       uploadOne(affiliationProof, affiliationBuf, 'affiliation-proof'),
       uploadOne(proofCraft, proofBuf, 'proof-of-craft'),
       uploadOne(sample1, s1Buf, 'product-sample-1'),
@@ -472,7 +470,7 @@ export async function POST(req: Request) {
       proof_of_craft_path: proofPath,
       product_sample_1_path: s1Path,
       product_sample_2_path: s2Path,
-      selfie_path: selfiePath,
+      selfie_path: null,
       face_matched: faceMatch,
       face_confidence: faceConfidence,
       duplicate_face_match: duplicateFaceMatch,

@@ -1,13 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Eye, EyeOff, KeyRound, LogIn, Mail } from 'lucide-react';
 import { LogoLoadingOverlay } from '@/components/LogoLoading';
 
 export default function LoginForm() {
-  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
@@ -21,6 +19,7 @@ export default function LoginForm() {
     setBusy(true);
     setError('');
 
+    let navigating = false;
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
@@ -30,22 +29,27 @@ export default function LoginForm() {
       const data = await res.json();
 
       if (data.status === 'success') {
-        setBusy(false);
-        router.push(data.redirect);
-        router.refresh();
+        navigating = true;
+        window.location.replace(data.redirect);
+        return;
       } else {
         setError(data.message || 'Login failed.');
-        setBusy(false);
       }
     } catch {
+      navigating = false;
       setError('Unable to connect. Please try again.');
-      setBusy(false);
+    } finally {
+      if (!navigating) setBusy(false);
     }
   }
 
   return (
-    <form onSubmit={submit} className="login-form-enter space-y-4">
-      {busy && <LogoLoadingOverlay message="Signing in…" />}
+    <form
+      onSubmit={submit}
+      className={busy ? 'space-y-4' : 'login-form-enter space-y-4'}
+      aria-busy={busy}
+    >
+      {busy && <LogoLoadingOverlay message="Signing in…" dismissible={false} />}
       {error && (
         <p
           className="login-error-enter rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700"

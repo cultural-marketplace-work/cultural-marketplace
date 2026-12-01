@@ -41,6 +41,7 @@ import {
   Mail,
   Phone,
   ShieldCheck,
+  Fingerprint,
 } from 'lucide-react';
 
 type Step = 'account' | 'otp' | 'id' | 'details' | 'face' | 'credentials' | 'done';
@@ -49,6 +50,24 @@ type LivenessStatus = 'idle' | 'loading' | 'checking' | 'passed' | 'unavailable'
 const DRAFT_STORAGE_KEY = 'cm_artisan_reg_draft_v2';
 const ACCOUNT_FIELD_ICON_CLASS =
   'pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400 transition-all duration-200 group-focus-within:scale-110 group-focus-within:text-crimson-700 motion-reduce:transition-none';
+
+function suppressTensorFlowLiteInfo() {
+  const originalConsoleError = console.error;
+  const filteredConsoleError: typeof console.error = (...args) => {
+    if (
+      typeof args[0] === 'string' &&
+      args[0].startsWith('INFO: Created TensorFlow Lite XNNPACK delegate for CPU.')
+    ) {
+      return;
+    }
+    originalConsoleError.apply(console, args);
+  };
+  console.error = filteredConsoleError;
+
+  return () => {
+    if (console.error === filteredConsoleError) console.error = originalConsoleError;
+  };
+}
 
 export default function ArtisanRegistrationForm({
   applicant,
@@ -120,7 +139,6 @@ export default function ArtisanRegistrationForm({
   // Previews (Data URLs, safe across page reloads)
   const [idFrontPreview, setIdFrontPreview] = useState<string>('');
   const [idBackPreview, setIdBackPreview] = useState<string>('');
-  const [selfiePreview, setSelfiePreview] = useState<string>('');
   const [proofPreview, setProofPreview] = useState<string>('');
   const [affiliationProofPreview, setAffiliationProofPreview] = useState<string>('');
   const [s1Preview, setS1Preview] = useState<string>('');
@@ -313,7 +331,7 @@ export default function ArtisanRegistrationForm({
     setCachedOcr(null);
     setOcrHint('');
     setIdFront(null); setIdBack(null); setSelfie(null); setProofCraft(null); setAffiliationProof(null); setSample1(null); setSample2(null);
-    setIdFrontPreview(''); setIdBackPreview(''); setSelfiePreview(''); setProofPreview(''); setAffiliationProofPreview(''); setS1Preview(''); setS2Preview('');
+    setIdFrontPreview(''); setIdBackPreview(''); setProofPreview(''); setAffiliationProofPreview(''); setS1Preview(''); setS2Preview('');
     setLivenessStatus('idle'); setLivenessMessage(''); setLivenessChallengeOrder([]); setLivenessCompleted([]);
     setDraftRestored(false);
   }
@@ -620,6 +638,7 @@ export default function ArtisanRegistrationForm({
     let lastProcessedAt = 0;
     let landmarker: FaceLandmarker | null = null;
     let lastMessage = '';
+    const restoreConsoleError = suppressTensorFlowLiteInfo();
 
     const setPrompt = (message: string) => {
       if (message !== lastMessage) {
@@ -685,6 +704,7 @@ export default function ArtisanRegistrationForm({
                 }
               }
             } catch (cause) {
+              restoreConsoleError();
               console.error('MediaPipe liveness check failed:', cause);
               setLivenessStatus('unavailable');
               setPrompt('The liveness check is unavailable. You may capture for manual admin review.');
@@ -695,6 +715,7 @@ export default function ArtisanRegistrationForm({
         };
         animationFrame = window.requestAnimationFrame(inspectFrame);
       } catch (cause) {
+        restoreConsoleError();
         console.error('Could not initialize MediaPipe Face Landmarker:', cause);
         if (!cancelled) {
           setLivenessStatus('unavailable');
@@ -706,6 +727,7 @@ export default function ArtisanRegistrationForm({
     void initialize();
     return () => {
       cancelled = true;
+      restoreConsoleError();
       window.cancelAnimationFrame(animationFrame);
       landmarker?.close();
       if (faceLandmarkerRef.current === landmarker) faceLandmarkerRef.current = null;
@@ -745,7 +767,7 @@ export default function ArtisanRegistrationForm({
 
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('Your browser does not support live camera access. Upload a selfie for manual review.');
+        throw new Error('Your browser does not support live camera access. Upload a photo for temporary face comparison.');
       }
 
       let stream: MediaStream;
@@ -782,13 +804,13 @@ export default function ArtisanRegistrationForm({
       console.error('Camera access error:', err);
       stopCamera();
       setLivenessStatus('manual_review');
-      setLivenessMessage('Live camera verification is unavailable. An uploaded selfie will require manual admin review.');
+      setLivenessMessage('Live camera verification is unavailable. You may upload a photo for temporary face comparison; the image will not be saved.');
       const msg = err instanceof Error ? err.message : '';
-      let formatted = 'Unable to access camera. Please check camera permissions or upload a selfie for manual review.';
+      let formatted = 'Unable to access camera. Please check camera permissions or upload a photo for temporary face comparison.';
       if (msg.includes('Permission') || msg.includes('NotAllowedError') || msg.includes('PermissionDeniedError')) {
-        formatted = 'Camera permission was blocked. Grant camera access or upload a selfie for manual review.';
+        formatted = 'Camera permission was blocked. Grant camera access or upload a photo for temporary face comparison.';
       } else if (msg.includes('NotFound') || msg.includes('DevicesNotFoundError')) {
-        formatted = 'No camera device detected. Attach a camera or upload a selfie for manual review.';
+        formatted = 'No camera device detected. Attach a camera or upload a photo for temporary face comparison.';
       }
       setCameraError(formatted);
       setError(formatted);
@@ -831,10 +853,10 @@ export default function ArtisanRegistrationForm({
 
       if (data.status === 'error' || !res.ok) {
         setFaceResult('manual_review');
-        setFaceMessage(data.message || 'Automatic face comparison is unavailable. An admin will review your ID and selfie.');
+        setFaceMessage(data.message || 'Automatic face comparison is unavailable. The selfie image is not saved; an admin will review your ID and application documents.');
       } else if (data.status === 'skipped' || data.skipped) {
         setFaceResult('manual_review');
-        setFaceMessage(data.message || 'ℹ️ Automated face service unavailable. Your photo will be manually verified by admin.');
+        setFaceMessage(data.message || 'Automated face comparison is unavailable. Your selfie image is not saved; an admin will review your ID and application documents.');
       } else if (data.status === 'no_face' || data.no_face) {
         setFaceResult('no_face');
         setFaceMessage(data.message || '⚠️ No face detected in the photo. Please look directly at the camera with clear lighting.');
@@ -846,11 +868,11 @@ export default function ArtisanRegistrationForm({
         setFaceMessage(data.message || '⚠️ Face did not match ID photo. You may retake or proceed with manual admin verification.');
       } else {
         setFaceResult('manual_review');
-        setFaceMessage('The face comparison returned an unexpected response. An admin will review your ID and selfie.');
+        setFaceMessage('The face comparison returned an unexpected response. The selfie image is not saved; an admin will review your ID and application documents.');
       }
     } catch {
       setFaceResult('manual_review');
-      setFaceMessage('ℹ️ Automatic face check could not complete. Photo saved for manual admin review.');
+      setFaceMessage('Automatic face comparison could not complete. The selfie image is not saved; an admin will review your ID and application documents.');
     }
   }
 
@@ -898,9 +920,7 @@ export default function ArtisanRegistrationForm({
     }
 
     const file = new File([blob], 'selfie.jpg', { type: 'image/jpeg' });
-    const dataUrl = await fileToDataUrl(file);
     setSelfie(file);
-    setSelfiePreview(dataUrl);
     stopCamera();
 
     if (matchAgainstId && idFront) {
@@ -984,6 +1004,7 @@ export default function ArtisanRegistrationForm({
         setSubmissionDecision(data.verification_decision === 'auto_approved' ? 'auto_approved' : 'manual_review');
         setDone(true);
         setStep('done');
+        setSelfie(null);
         localStorage.removeItem(draftStorageKey);
       } else {
         setError(data.message || 'Registration failed.');
@@ -1972,14 +1993,18 @@ export default function ArtisanRegistrationForm({
           <div className="border-t border-stone-200 pt-5">
             <h2 className="font-semibold text-stone-800">Stage 3: Liveness &amp; Facial Verification</h2>
             <p className="mt-1 text-xs text-stone-500">
-              MediaPipe Face Mesh runs in your browser and asks you to blink twice and turn your head both ways. The live camera stream and landmarks stay in your browser; the captured selfie and ID front are sent for face-to-ID comparison and private admin review. Challenge-based liveness is a screening aid, not a guarantee against spoofing.
+              MediaPipe Face Mesh runs in your browser and asks you to blink twice and turn your head both ways. The live stream and landmarks stay in your browser. The captured selfie is sent temporarily for face-to-ID comparison and is not saved; if checks pass, an encrypted numerical face template may be retained for duplicate detection. Challenge-based liveness is a screening aid, not a guarantee against spoofing.
             </p>
 
             <div className="mt-3 rounded-xl border-2 border-dashed border-stone-200 p-4 text-center">
-              {selfiePreview ? (
+              {selfie ? (
                 <div className="space-y-3">
-                  <div className="relative mx-auto w-36 h-36 rounded-2xl overflow-hidden border-2 border-stone-200 shadow-sm bg-stone-100">
-                    <img src={selfiePreview} alt="Selfie preview" className="w-full h-full object-cover" />
+                  <div className="mx-auto flex min-h-24 max-w-sm items-center justify-center gap-3 rounded-xl border border-ochre-200 bg-ochre-50 px-4 py-3 text-left">
+                    <Fingerprint size={28} className="shrink-0 text-ochre-700" aria-hidden="true" />
+                    <div>
+                      <p className="text-xs font-semibold text-charcoal-900">Selfie captured for temporary comparison</p>
+                      <p className="mt-1 text-[10px] leading-snug text-stone-600">The photo is not retained. Only an encrypted numeric face template may be stored when verification succeeds.</p>
+                    </div>
                   </div>
 
                   <div className={`mx-auto max-w-sm rounded-xl border p-3 text-xs text-left ${livenessStatus === 'passed' ? 'border-ochre-300 bg-ochre-50 text-ochre-900' : 'border-stone-200 bg-stone-50 text-stone-700'}`}>
@@ -2038,7 +2063,7 @@ export default function ArtisanRegistrationForm({
       <div>
         <p className="font-semibold">Pending Admin Review</p>
         <p className="text-[11px] text-stone-600 mt-0.5">
-          {faceMessage || 'Selfie saved. An admin will review your photo during application approval.'}
+          {faceMessage || 'The selfie is not saved. An admin will review your ID and application documents.'}
         </p>
       </div>
     </div>
@@ -2059,7 +2084,6 @@ export default function ArtisanRegistrationForm({
                     className="inline-flex items-center gap-1.5 text-xs text-stone-500 hover:text-stone-800 font-medium underline"
                     onClick={() => {
                       setSelfie(null);
-                      setSelfiePreview('');
                       setFaceResult('idle');
                       setFaceMessage('');
                       setLivenessStatus('idle');
@@ -2159,7 +2183,7 @@ export default function ArtisanRegistrationForm({
   />
 </div>
                   <p className="text-xs text-stone-600 font-medium mb-3">
-                    Complete the live camera challenges, or upload a selfie for manual review if your camera is unavailable.
+                    Complete the live camera challenges, or upload a photo for temporary face comparison if your camera is unavailable. The selfie image will not be saved.
                   </p>
 
                   {cameraError && (
@@ -2201,20 +2225,19 @@ export default function ArtisanRegistrationForm({
                       const f = e.target.files?.[0];
                       if (f) {
                         const compressed = await compressImage(f, 800, 800, 0.85);
-                        const dataUrl = await fileToDataUrl(compressed);
                         setSelfie(compressed);
-                        setSelfiePreview(dataUrl);
                         setLivenessStatus('manual_review');
                         setLivenessChallengeOrder([]);
                         setLivenessCompleted([]);
-                        setLivenessMessage('Photo upload does not prove liveness. An admin must review it manually.');
+                        setLivenessMessage('Photo upload does not prove liveness. An admin will review your ID and application documents; the selfie image is not saved.');
                         if (idFront) {
                           await triggerFaceMatch(compressed);
                         } else {
                           setFaceResult('idle');
-                          setFaceMessage('✓ Selfie attached. (Attach ID front to compare with face.)');
+                          setFaceMessage('✓ Photo ready for temporary comparison. (Attach ID front to compare faces.)');
                         }
                       }
+                      e.target.value = '';
                     }}
                   />
                 </div>

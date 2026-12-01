@@ -29,7 +29,7 @@ export function LogoLoading({ message, compact = false }: LogoLoadingProps) {
   );
 }
 
-export function LogoLoadingOverlay({ message }: { message: string }) {
+export function LogoLoadingOverlay({ message, dismissible = true }: { message: string; dismissible?: boolean }) {
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
@@ -40,9 +40,9 @@ export function LogoLoadingOverlay({ message }: { message: string }) {
 
   return (
     <div
-      className="logo-loader-backdrop fixed inset-0 z-[200] flex cursor-pointer items-center justify-center p-4"
-      title="Click anywhere to dismiss this loading effect"
-      onClick={() => setDismissed(true)}
+      className={`logo-loader-backdrop fixed inset-0 z-[200] flex items-center justify-center p-4 ${dismissible ? 'cursor-pointer' : ''}`}
+      title={dismissible ? 'Click anywhere to dismiss this loading effect' : undefined}
+      onClick={dismissible ? () => setDismissed(true) : undefined}
     >
       <div className="logo-loader-panel flex min-w-64 flex-col items-center px-8 py-7">
         <LogoLoading message={message} />

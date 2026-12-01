@@ -13,6 +13,7 @@ import {
   Eye,
   FileImage,
   FileText,
+  Fingerprint,
   ImageOff,
   MapPin,
   Package,
@@ -48,6 +49,7 @@ interface Props {
   productCount: number;
   rules: RuleResult[];
   ruleSummary: { canApprove: boolean; text: string };
+  selfieSubmitted: boolean;
   evidence: EvidenceItem[];
 }
 
@@ -94,7 +96,7 @@ function displayStatus(status: string): string {
   return status.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-export default function ArtisanReviewClient({ artisan, productCount, rules, ruleSummary, evidence }: Props) {
+export default function ArtisanReviewClient({ artisan, productCount, rules, ruleSummary, selfieSubmitted, evidence }: Props) {
   const router = useRouter();
   const [form, setForm] = useState(artisan);
   const [busy, setBusy] = useState(false);
@@ -224,6 +226,15 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
     : artisan.duplicate_face_match === true
       ? 'Possible duplicate'
       : 'Not checked';
+  const selfieStatus = !selfieSubmitted
+    ? 'No selfie verification recorded'
+    : artisan.face_matched === true
+      ? 'Face matched the ID'
+      : artisan.face_matched === false
+        ? 'Face did not match; review required'
+        : artisan.liveness_status === 'passed'
+          ? 'Liveness passed; face comparison unavailable'
+          : 'Submitted; manual review required';
   const challenges = artisan.liveness_challenges.map((challenge) => (
     challenge === 'blink_twice' ? 'Blink twice' : challenge === 'turn_both_sides' ? 'Turn both ways' : challenge
   )).join(', ');
@@ -381,10 +392,20 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
               </span>
               <div>
                 <h2 className="font-serif text-lg font-bold text-brand-900">Submitted evidence</h2>
-                <p className="mt-1 text-sm leading-5 text-stone-500">Private files are visible to admins only. Secure links expire after 5 minutes.</p>
+                <p className="mt-1 text-sm leading-5 text-stone-500">Private files are visible to admins only. Secure links expire after 5 minutes. Selfie images are not displayed; only verification status is shown.</p>
               </div>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <article className="overflow-hidden rounded-xl border border-abaca-200 bg-[#fffdf8]">
+                <div className="flex min-h-10 items-center border-b border-abaca-100 px-3 py-2">
+                  <p className="line-clamp-2 text-xs font-semibold leading-4 text-stone-700">Live selfie</p>
+                </div>
+                <div className="flex h-28 flex-col items-center justify-center gap-1.5 px-2 text-center">
+                  <Fingerprint size={20} className="text-ochre-700" aria-hidden="true" />
+                  <span className="text-[11px] font-medium text-stone-700">{selfieStatus}</span>
+                  <span className="text-[10px] text-stone-500">Image not displayed</span>
+                </div>
+              </article>
               {evidence.map((item) => (
                 <article key={item.key} className="overflow-hidden rounded-xl border border-abaca-200 bg-[#fffdf8]">
                   <div className="flex min-h-10 items-center border-b border-abaca-100 px-3 py-2">
