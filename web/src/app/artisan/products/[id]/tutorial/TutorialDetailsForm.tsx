@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Camera, Check, LoaderCircle, Plus, Save, Upload } from 'lucide-react';
 import { LogoLoadingOverlay } from '@/components/LogoLoading';
+import { useToast } from '@/components/Toast';
 import { compressImage } from '@/lib/imageCompress';
 import type { TutorialDate, TutorialDetails } from '@/lib/types';
 import TutorialSessionFields, {
@@ -93,6 +94,7 @@ function storedCoordinate(value: string | undefined, fallback?: number | null): 
 export default function TutorialDetailsForm({
   productId,
   commissionRate,
+  minSessionDate,
   initialDetails,
   initialTitle,
   initialDescription,
@@ -109,6 +111,7 @@ export default function TutorialDetailsForm({
 }: {
   productId: number;
   commissionRate: number;
+  minSessionDate: string;
   initialDetails?: TutorialDetails | null;
   initialTitle?: string | null;
   initialDescription?: string | null;
@@ -124,6 +127,7 @@ export default function TutorialDetailsForm({
   returnTo?: string;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const imageInput = useRef<HTMLInputElement>(null);
   const sessionIdCounter = useRef(Math.max(1, initialTutorialDates.length));
   const [title, setTitle] = useState(initialTitle ?? '');
@@ -180,11 +184,12 @@ export default function TutorialDetailsForm({
       };
       return {
         id: `session-${index}`,
+        originalDate: date?.date,
         date: date?.date ?? '',
         startTime: date?.time_start ?? '09:00',
         endTime: date?.time_end ?? '12:00',
         availableSlots: String(date?.available_slots ?? initialCapacity ?? ''),
-        registrationDeadline: date?.registration_deadline ?? '',
+        registrationDeadline: date?.registration_deadline ?? date?.date ?? '',
         venueName: date?.venue_meeting_place ?? initialDetails?.venue_name ?? '',
         provinceCode,
         municipalityCode,
@@ -216,6 +221,11 @@ export default function TutorialDetailsForm({
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  function reportError(message: string) {
+    setError(message);
+    toast.error(message);
+  }
+
   const sessionDurations = useMemo(
     () => sessions.map((session) => minutesBetween(session.startTime, session.endTime)),
     [sessions]
@@ -224,7 +234,6 @@ export default function TutorialDetailsForm({
   const feeNumber = Number(fee) || 0;
   const commission = feeNumber * commissionRate / 100;
   const earnings = feeNumber - commission;
-  const minSessionDate = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const categoryValue = category === OTHER ? otherCategory.trim() : category;
 
   function addSession() {
@@ -253,7 +262,7 @@ export default function TutorialDetailsForm({
   async function uploadTutorialImage(file: File) {
     setError('');
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setError('Choose a JPEG, PNG, or WebP tutorial image.');
+      reportError('Choose a JPEG, PNG, or WebP tutorial image.');
       return;
     }
 
@@ -274,7 +283,7 @@ export default function TutorialDetailsForm({
       }
       setImageUrl(data.tutorial_gallery?.[0] ?? data.url);
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : 'The tutorial image could not be uploaded. Please try again.');
+      reportError(cause instanceof Error ? cause.message : 'The tutorial image could not be uploaded. Please try again.');
     } finally {
       setUploading(false);
     }
@@ -289,66 +298,67 @@ export default function TutorialDetailsForm({
     const maxParticipants = Number(maximumParticipants);
     const minParticipants = minimumParticipants ? Number(minimumParticipants) : null;
     if (!imageUrl) {
-      setError('Upload a main tutorial image before continuing.');
+      reportError('Upload a main tutorial image before continuing.');
       return;
     }
     if (!sessions.length) {
-      setError('Add at least one tutorial session.');
+      reportError('Add at least one tutorial session.');
       return;
     }
     if (sessionDurations.some((duration) => duration == null)) {
-      setError('Each session end time must be later than its start time.');
+      reportError('Each session end time must be later than its start time.');
       return;
     }
     if (sessionDurations.some((duration) => duration !== calculatedDuration)) {
-      setError('All sessions must have the same duration.');
+      reportError('All sessions must have the same duration.');
       return;
     }
     if (!languages.length && (!otherLanguageEnabled || !otherLanguage.trim())) {
-      setError('Choose at least one language used in the tutorial.');
+      reportError('Choose at least one language used in the tutorial.');
       return;
     }
     if (!Number.isInteger(maxParticipants) || maxParticipants < 1) {
-      setError('Maximum participants must be a whole number greater than zero.');
+      reportError('Maximum participants must be a whole number greater than zero.');
       return;
     }
     if (minParticipants != null && (!Number.isInteger(minParticipants) || minParticipants < 1 || minParticipants > maxParticipants)) {
-      setError('Minimum participants must be a positive whole number no greater than the maximum.');
+      reportError('Minimum participants must be a positive whole number no greater than the maximum.');
       return;
     }
     if (sessions.some((session) => {
       const slots = Number(session.availableSlots);
       return !Number.isInteger(slots) || slots < 1 || slots > maxParticipants;
     })) {
-      setError('Each session must have a positive whole-number slot count no greater than the maximum participants.');
+      reportError('Each session must have a positive whole-number slot count no greater than the maximum participants.');
       return;
     }
-    if (sessions.some((session) => (
-      !session.date
-      || session.date < minSessionDate
-      || !session.registrationDeadline
-      || session.registrationDeadline < minSessionDate
-      || session.registrationDeadline > session.date
-    ))) {
-      setError('Choose a future date for every session and a registration deadline on or before that session.');
+    if (sessions.some((session) => {
+      const dateIsUnchanged = Boolean(session.originalDate && session.date === session.originalDate);
+      return !session.date
+        || (!dateIsUnchanged && session.date < minSessionDate)
+        || !session.registrationDeadline
+        || (!dateIsUnchanged && session.registrationDeadline < minSessionDate)
+        || session.registrationDeadline > session.date;
+    })) {
+      reportError('Choose a valid session date and a registration deadline on or before that session.');
       return;
     }
     const scheduleKeys = sessions.map((session) => `${session.date}|${session.startTime}|${session.endTime}`);
     if (new Set(scheduleKeys).size !== scheduleKeys.length) {
-      setError('Each session must have a unique date and time.');
+      reportError('Each session must have a unique date and time.');
       return;
     }
     if (sessions.some((session) => session.coordinates.lat == null || session.coordinates.lng == null)) {
-      setError('Pin the venue for every session on its map before continuing.');
+      reportError('Pin the venue for every session on its map before continuing.');
       return;
     }
     const outcomeList = learningOutcomes.split('\n').map((outcome) => outcome.trim()).filter(Boolean);
     if (!outcomeList.length) {
-      setError('Add at least one learning outcome.');
+      reportError('Add at least one learning outcome.');
       return;
     }
     if (otherReceiveEnabled && !otherReceive.trim()) {
-      setError('Enter the item participants will receive for Other.');
+      reportError('Enter the item participants will receive for Other.');
       return;
     }
     const participantReceives = [
@@ -356,7 +366,7 @@ export default function TutorialDetailsForm({
       ...(otherReceiveEnabled ? [`Other: ${otherReceive.trim()}`] : []),
     ];
     if (!participantReceives.length) {
-      setError('Select at least one item participants will receive.');
+      reportError('Select at least one item participants will receive.');
       return;
     }
 
@@ -369,7 +379,7 @@ export default function TutorialDetailsForm({
         barangay: addressOptions.find((option) => option.code === session.barangayCode)?.name ?? '',
       }));
       if (addressDetails.some((address) => !address.province || !address.municipality || !address.barangay)) {
-        setError('Choose a province, municipality, and barangay for every session venue.');
+        reportError('Choose a province, municipality, and barangay for every session venue.');
         setBusy(false);
         return;
       }
@@ -378,7 +388,7 @@ export default function TutorialDetailsForm({
       const primaryLat = primarySession.coordinates.lat;
       const primaryLng = primarySession.coordinates.lng;
       if (primaryLat == null || primaryLng == null || calculatedDuration == null) {
-        setError('Complete the first session time and venue map before continuing.');
+        reportError('Complete the first session time and venue map before continuing.');
         setBusy(false);
         return;
       }
@@ -466,12 +476,13 @@ export default function TutorialDetailsForm({
       }
       if (returnTo === `/artisan/products/edit/${productId}`) {
         setSaved(true);
+        toast.success('Tutorial details saved successfully.');
         router.refresh();
       } else {
         router.push(returnTo);
       }
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : 'Something went wrong. Please try again.');
+      reportError(cause instanceof Error ? cause.message : 'Something went wrong. Please try again.');
     } finally {
       setBusy(false);
     }

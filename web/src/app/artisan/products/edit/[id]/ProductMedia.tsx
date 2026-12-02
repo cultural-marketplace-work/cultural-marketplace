@@ -2,7 +2,9 @@
 
 import { useRef, useState } from 'react';
 import { compressImage } from '@/lib/imageCompress';
-import { AlertCircle, Camera, Image as ImageIcon, LoaderCircle, Plus, Trash2, Upload, X } from 'lucide-react';
+import { LogoLoadingOverlay } from '@/components/LogoLoading';
+import { useToast } from '@/components/Toast';
+import { AlertCircle, Camera, CheckCircle2, Image as ImageIcon, LoaderCircle, Plus, Trash2, Upload, X } from 'lucide-react';
 
 // Product media manager shown on the edit page (needs the product to exist).
 // Main image and gallery images with automatic client-side canvas compression.
@@ -13,12 +15,19 @@ export default function ProductMedia({
   initialMain: string | null;
   initialGallery: string[] | null;
 }) {
+  const toast = useToast();
   const [main, setMain] = useState<string | null>(initialMain);
   const [gallery, setGallery] = useState<string[]>(initialGallery ?? []);
   const [busy, setBusy] = useState<string>('');
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const mainInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
+
+  function reportError(message: string) {
+    setError(message);
+    toast.error(message);
+  }
 
   async function upload(
     file: File,
@@ -27,8 +36,9 @@ export default function ProductMedia({
     progressLabel?: string,
   ): Promise<boolean> {
     setError('');
+    setSuccess('');
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setError('Choose a JPEG, PNG, or WebP image.');
+      reportError('Choose a JPEG, PNG, or WebP image.');
       return false;
     }
 
@@ -48,19 +58,23 @@ export default function ProductMedia({
       });
       const data = await response.json();
       if (!response.ok || data.status !== 'success') {
-        setError(data.message || 'The photo could not be uploaded. Please try again.');
+        reportError(data.message || 'The photo could not be uploaded. Please try again.');
         return false;
       }
 
       if (kind === 'main') {
         setMain(data.image_path);
+        setSuccess('Cover photo saved successfully.');
+        toast.success('Cover photo saved successfully.');
       } else if (Array.isArray(data.product_gallery)) {
         setGallery(data.product_gallery);
+        setSuccess('Gallery photo saved successfully.');
+        toast.success('Gallery photo saved successfully.');
       }
       return true;
     } catch (cause) {
       console.error('[product-media] upload failed:', cause);
-      setError('The photo could not be uploaded. Check your connection and try again.');
+      reportError('The photo could not be uploaded. Check your connection and try again.');
       return false;
     } finally {
       if (clearBusyOnFinish) setBusy('');
@@ -87,6 +101,7 @@ export default function ProductMedia({
 
   async function removeMain() {
     setError('');
+    setSuccess('');
     setBusy('Removing cover photo…');
     try {
       const response = await fetch(`/api/artisan/products/${productId}/media?productId=${productId}&kind=main-remove`, {
@@ -94,9 +109,11 @@ export default function ProductMedia({
       });
       if (!response.ok) throw new Error('The cover photo could not be removed.');
       setMain(null);
+      setSuccess('Cover photo removed successfully.');
+      toast.success('Cover photo removed successfully.');
     } catch (cause) {
       console.error('[product-media] failed to remove cover photo:', cause);
-      setError(cause instanceof Error ? cause.message : 'The cover photo could not be removed.');
+      reportError(cause instanceof Error ? cause.message : 'The cover photo could not be removed.');
     } finally {
       setBusy('');
     }
@@ -104,6 +121,7 @@ export default function ProductMedia({
 
   async function removeGallery(url: string) {
     setError('');
+    setSuccess('');
     setBusy('Removing gallery photo…');
     try {
       const response = await fetch(`/api/artisan/products/${productId}/media?productId=${productId}&url=${encodeURIComponent(url)}`, {
@@ -114,9 +132,11 @@ export default function ProductMedia({
         throw new Error(data.message || 'The gallery photo could not be removed.');
       }
       setGallery(data.product_gallery ?? []);
+      setSuccess('Gallery photo removed successfully.');
+      toast.success('Gallery photo removed successfully.');
     } catch (cause) {
       console.error('[product-media] failed to remove gallery photo:', cause);
-      setError(cause instanceof Error ? cause.message : 'The gallery photo could not be removed.');
+      reportError(cause instanceof Error ? cause.message : 'The gallery photo could not be removed.');
     } finally {
       setBusy('');
     }
@@ -124,6 +144,7 @@ export default function ProductMedia({
 
   return (
     <section className="overflow-hidden rounded-2xl border border-abaca-200/80 bg-white/95 shadow-sm">
+      {busy && <LogoLoadingOverlay message={busy} />}
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-abaca-100 px-5 py-4 sm:px-6">
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-ochre-50 text-ochre-800">
@@ -142,6 +163,12 @@ export default function ProductMedia({
           <p role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             <AlertCircle size={17} aria-hidden="true" className="mt-0.5 shrink-0" />
             {error}
+          </p>
+        )}
+        {success && (
+          <p role="status" aria-live="polite" className="flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-800">
+            <CheckCircle2 size={17} aria-hidden="true" className="mt-0.5 shrink-0" />
+            {success}
           </p>
         )}
         {busy && (

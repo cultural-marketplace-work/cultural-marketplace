@@ -74,6 +74,16 @@ export default async function TutorialDetailsEditor({
     readFile(join(process.cwd(), 'public', 'data', 'agusan_del_sur_all.csv'), 'utf8'),
     Promise.all((product.tutorial_dates ?? []).map((session) => getBookedSeatsCount(product.id, session))),
   ]);
+  const philippinesParts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const philippinesDate = Object.fromEntries(
+    philippinesParts.map((part) => [part.type, part.value])
+  );
+  const minSessionDate = `${philippinesDate.year}-${philippinesDate.month}-${philippinesDate.day}`;
   const addressOptions = parseAddressOptions(addressCsv);
   const commissionRate = Number(settings.commission_rate);
   if (!Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 100) {
@@ -84,6 +94,7 @@ export default async function TutorialDetailsEditor({
     <TutorialDetailsForm
       productId={product.id}
       commissionRate={commissionRate}
+      minSessionDate={minSessionDate}
       initialDetails={product.tutorial_details}
       initialTitle={product.tutorial_title}
       initialDescription={product.tutorial_description}

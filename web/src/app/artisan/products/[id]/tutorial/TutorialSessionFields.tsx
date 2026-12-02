@@ -19,6 +19,7 @@ export interface TutorialAddressOption {
 
 export interface TutorialSessionDraft {
   id: string;
+  originalDate?: string;
   date: string;
   startTime: string;
   endTime: string;

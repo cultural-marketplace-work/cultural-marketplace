@@ -103,6 +103,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
 
       <section id="photos" aria-label="Creation photos">
         <ProductMedia
+          key={`${product.id}-${product.image_path ?? ''}-${JSON.stringify(product.product_gallery ?? [])}`}
           productId={product.id}
           initialMain={product.image_path}
           initialGallery={product.product_gallery}
@@ -119,6 +120,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
 
       <section id="details" aria-label="Creation details" className="mx-auto w-full max-w-5xl">
         <ProductForm
+          key={`${product.id}-${product.name}-${product.description ?? ''}-${product.price}-${product.stock_quantity}-${product.category ?? ''}-${product.materials_used ?? ''}-${JSON.stringify(product.variations_data ?? [])}`}
           mode="edit"
           productId={product.id}
           categories={categories}
@@ -161,6 +163,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
           </summary>
           <div className="border-t border-abaca-200 p-4 sm:p-6">
             <TutorialDetailsEditor
+              key={`${product.id}-${JSON.stringify(product.tutorial_dates ?? [])}-${JSON.stringify(product.tutorial_details ?? null)}`}
               product={product}
               returnTo={`/artisan/products/edit/${product.id}`}
             />
