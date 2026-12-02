@@ -40,7 +40,11 @@ function isTutorialDetails(value: unknown): value is TutorialDetails {
     && typeof details.additional_notes === 'string';
 }
 
-function isTutorialSession(value: unknown, maximumParticipants: number): boolean {
+function isTutorialSession(
+  value: unknown,
+  maximumParticipants: number,
+  existingSessions: Array<{ date?: string; time_start?: string; time_end?: string }> = []
+): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const session = value as Record<string, unknown>;
   const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -50,10 +54,16 @@ function isTutorialSession(value: unknown, maximumParticipants: number): boolean
     const parsed = new Date(`${date}T00:00:00Z`);
     return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
   };
+  const isExistingSession = typeof session.date === 'string'
+    && existingSessions.some((existing) =>
+      existing.date === session.date
+      && existing.time_start === session.time_start
+      && existing.time_end === session.time_end
+    );
   return typeof session.date === 'string'
     && datePattern.test(session.date)
     && isValidDate(session.date)
-    && session.date >= todayInPhilippines
+    && (isExistingSession || session.date >= todayInPhilippines)
     && typeof session.time_start === 'string'
     && timePattern.test(session.time_start)
     && typeof session.time_end === 'string'
@@ -62,7 +72,7 @@ function isTutorialSession(value: unknown, maximumParticipants: number): boolean
     && typeof session.registration_deadline === 'string'
     && datePattern.test(session.registration_deadline)
     && isValidDate(session.registration_deadline)
-    && session.registration_deadline >= todayInPhilippines
+    && (isExistingSession || session.registration_deadline >= todayInPhilippines)
     && session.registration_deadline <= session.date
     && typeof session.available_slots === 'number'
     && Number.isInteger(session.available_slots)
@@ -138,7 +148,11 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         && b.tutorial_details.minimum_participants > maximumParticipants)
       || !Array.isArray(sessions)
       || sessions.length < 1
-      || !sessions.every((session) => isTutorialSession(session, maximumParticipants))
+      || !sessions.every((session) => isTutorialSession(
+        session,
+        maximumParticipants,
+        existing.tutorial_dates ?? []
+      ))
       || new Set(sessionKeys).size !== sessions.length
       || !Array.isArray(outcomes)
       || !outcomes.some((outcome) => typeof outcome === 'string' && Boolean(outcome.trim()))

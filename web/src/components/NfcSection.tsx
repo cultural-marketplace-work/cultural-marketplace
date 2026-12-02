@@ -2,6 +2,9 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { LoaderCircle, CheckCircle2 } from 'lucide-react';
+import { LogoLoadingOverlay } from '@/components/LogoLoading';
+import { useToast } from '@/components/Toast';
 import NfcWriter from './NfcWriter';
 
 // NFC section on the artisan product edit page. Lifecycle:
@@ -15,14 +18,22 @@ export default function NfcSection({
   initialStatus: string | null;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [tag, setTag] = useState(initialTag);
   const [status, setStatus] = useState(initialStatus);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  function reportError(message: string) {
+    setError(message);
+    toast.error(message);
+  }
 
   async function call(action: 'register' | 'activate' | 'replace') {
     setBusy(true);
     setError('');
+    setSuccess('');
     try {
       const res = await fetch(`/api/artisan/products/${productId}/nfc`, {
         method: 'POST',
@@ -31,12 +42,28 @@ export default function NfcSection({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.message ?? 'Something went wrong. Please try again.');
+        reportError(data.message ?? 'Something went wrong. Please try again.');
         return;
       }
       setTag(data.tag_id ?? tag);
       setStatus(data.nfc_tag_status ?? status);
+      setSuccess(
+        action === 'activate'
+          ? 'NFC tag activated successfully.'
+          : action === 'replace'
+            ? 'Replacement tag is ready to activate.'
+            : 'NFC tag attached successfully.'
+      );
+      toast.success(
+        action === 'activate'
+          ? 'NFC tag activated successfully.'
+          : action === 'replace'
+            ? 'Replacement tag is ready to activate.'
+            : 'NFC tag attached successfully.'
+      );
       if (action === 'activate') router.refresh();
+    } catch (cause) {
+      reportError(cause instanceof Error ? cause.message : 'The NFC tag could not be saved. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -45,13 +72,20 @@ export default function NfcSection({
   if (!tag) {
     return (
       <div className="card mt-6 p-5">
+        {busy && <LogoLoadingOverlay message="Saving NFC tag…" />}
         <h2 className="font-serif text-xl font-bold text-brand-900">NFC authenticity tag</h2>
         <p className="mt-1 text-sm text-stone-600">
           Attach an NFC card to this product so buyers can tap it to verify it&apos;s an authentic handcrafted piece.
         </p>
         {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+        {success && (
+          <p role="status" className="mt-3 flex items-center gap-2 text-sm font-semibold text-green-800">
+            <CheckCircle2 size={16} aria-hidden="true" />
+            {success}
+          </p>
+        )}
         <button type="button" className="btn-primary mt-3" disabled={busy} onClick={() => call('register')}>
-          {busy ? 'Preparing…' : '🏷️ Attach NFC tag'}
+          {busy ? <><LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> Preparing…</> : '🏷️ Attach NFC tag'}
         </button>
       </div>
     );
@@ -61,6 +95,7 @@ export default function NfcSection({
 
   return (
     <div className="card mt-6 p-5">
+      {busy && <LogoLoadingOverlay message="Saving NFC tag…" />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-serif text-xl font-bold text-brand-900">NFC authenticity tag</h2>
         <span className={`badge ${awaiting ? 'bg-ochre-100 text-ochre-900 border border-ochre-300 font-semibold' : 'bg-charcoal-900 text-ochre-300 font-semibold'}`}>
@@ -104,6 +139,12 @@ export default function NfcSection({
       )}
 
       {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+      {success && (
+        <p role="status" className="mt-3 flex items-center gap-2 text-sm font-semibold text-green-800">
+          <CheckCircle2 size={16} aria-hidden="true" />
+          {success}
+        </p>
+      )}
     </div>
   );
 }

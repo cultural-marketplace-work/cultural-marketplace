@@ -180,7 +180,7 @@ export default async function Header() {
                 href="/auth/login"
                 className="flex min-h-[36px] items-center justify-center whitespace-nowrap px-1 text-sm font-medium text-charcoal-700 transition hover:text-crimson-700"
               >
-                Sign In
+                Log In
               </Link>
 
               <span aria-hidden="true" className="text-sm text-stone-400">|</span>

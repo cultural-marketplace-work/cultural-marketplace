@@ -22,6 +22,7 @@ import type { Variation, TutorialDate } from '@/lib/types';
 import type { LocationData } from '@/components/MapPinPicker';
 import { LogoLoadingOverlay } from '@/components/LogoLoading';
 import { compressImage } from '@/lib/imageCompress';
+import { useToast } from '@/components/Toast';
 import ProductPhotoEditor from './ProductPhotoEditor';
 
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
@@ -88,6 +89,7 @@ export default function ProductForm({
       ? initialCat
       : null;
   const router = useRouter();
+  const toast = useToast();
 
   const [form, setForm] = useState<FormState>({
     name: '',
@@ -137,6 +139,11 @@ export default function ProductForm({
   const [galleryPhotos, setGalleryPhotos] = useState<File[]>([]);
   const [tutorialPromptOpen, setTutorialPromptOpen] = useState(false);
   const tutorialPromptRef = useRef<HTMLDivElement>(null);
+
+  function reportError(message: string) {
+    setError(message);
+    toast.error(message);
+  }
 
   useEffect(() => {
     if (!tutorialPromptOpen) return;
@@ -289,14 +296,14 @@ export default function ProductForm({
       : null;
 
     if (hasVariations && (!validVariations || validVariations.length === 0)) {
-      setError('Please add at least one complete variation option with a name and type label, or uncheck variations.');
+      reportError('Please add at least one complete variation option with a name and type label, or uncheck variations.');
       setBusy(false);
       return;
     }
 
     const effectiveCategory = isCustomCategory ? customCategory.trim() : form.category;
     if (!effectiveCategory) {
-      setError('Please select or enter a category.');
+      reportError('Please select or enter a category.');
       setBusy(false);
       return;
     }
@@ -401,13 +408,14 @@ export default function ProductForm({
         await uploadVariationPhotos(productId, validVariationEntries.map(({ index }) => index));
         if (tutorialManagedSeparately) {
           setSaved(true);
+          toast.success('Product details saved successfully.');
           router.refresh();
         } else {
           router.push('/artisan/products');
         }
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      reportError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -417,7 +425,7 @@ export default function ProductForm({
     <form
       onSubmit={submit}
       onChangeCapture={() => {
-        if (mode === 'create') setSaved(false);
+        setSaved(false);
       }}
       aria-busy={busy}
       className="mt-6 space-y-5"

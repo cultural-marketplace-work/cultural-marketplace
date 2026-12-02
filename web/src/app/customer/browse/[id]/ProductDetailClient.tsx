@@ -104,7 +104,7 @@ export default function ProductDetailClient({
   const toast = useToast();
   const { setSelectedImage, setSelectedImageFit } = useProductVariationImage();
   const [selectedVariants, setSelectedVariants] = useState<Record<string, { name: string; price: number; image_path?: string | null; image_fit?: 'cover' | 'contain' }>>({});
-  const [session, setSession] = useState(0);
+  const [session, setSession] = useState<number | null>(null);
   const [qty, setQty] = useState(1);
   const [attendeeFor, setAttendeeFor] = useState<'self' | 'others'>('self');
   const [attendeeNames, setAttendeeNames] = useState<string[]>([]);
@@ -139,12 +139,13 @@ export default function ProductDetailClient({
     maximumWorkshopCapacity,
     product.tutorial_dates?.[index]?.available_slots ?? maximumWorkshopCapacity
   );
-  const selectedSessionCapacity = sessionCapacity(session);
-  const selectedSessionIsFull = (product.tutorial_dates?.[session]?.available_slots ?? 1) <= 0;
-  const selectedTutorialDate = product.tutorial_dates?.[session];
+  const selectedSessionCapacity = session === null ? 0 : sessionCapacity(session);
+  const selectedSessionIsFull = session !== null
+    && (product.tutorial_dates?.[session]?.available_slots ?? 1) <= 0;
+  const selectedTutorialDate = session === null ? undefined : product.tutorial_dates?.[session];
   const tutorialLearnings = normalizeTutorialLearningOutcomes(product.tutorial_learnings);
   const workshopImage = product.tutorial_gallery?.find((image) => image.trim()) ?? product.image_path;
-  const workshopVenue = product.tutorial_dates?.[session]
+  const workshopVenue = session !== null && product.tutorial_dates?.[session]
     ? sessionVenue(product.tutorial_dates[session], product.tutorial_location)
     : product.tutorial_location || 'Venue details will be shared by the artisan';
   const selectedVenueLat = selectedTutorialDate?.lat ? Number(selectedTutorialDate.lat) : product.tutorial_lat;
@@ -165,7 +166,10 @@ export default function ProductDetailClient({
     if (view !== 'workshop') return;
 
     const hash = window.location.hash;
-    if (!hash.startsWith('#session-')) return;
+    if (!hash.startsWith('#session-')) {
+      setSession(null);
+      return;
+    }
     const selectedIndex = Number.parseInt(hash.slice('#session-'.length), 10);
     if (Number.isInteger(selectedIndex) && selectedIndex >= 0 && selectedIndex < (product.tutorial_dates?.length ?? 0)) {
       setSession(selectedIndex);
@@ -252,6 +256,10 @@ export default function ProductDetailClient({
       router.push(`/auth/login?next=/customer/browse/${product.id}`);
       return;
     }
+    if (purchaseType === 'workshop' && session === null) {
+      setMsg('Please choose a workshop session before continuing.');
+      return;
+    }
 
     if (purchaseType === 'workshop' && attendeeFor === 'others') {
       const names = attendeeNames.slice(0, qty);
@@ -277,7 +285,9 @@ export default function ProductDetailClient({
           purchase_type: purchaseType,
           quantity: qty,
           selected_variant: purchaseType === 'product' ? formattedVariant || null : null,
-          selected_session: purchaseType === 'workshop' ? product.tutorial_dates?.[session] ?? null : null,
+          selected_session: purchaseType === 'workshop' && session !== null
+            ? product.tutorial_dates?.[session] ?? null
+            : null,
           attendee_for: purchaseType === 'workshop' ? attendeeFor : 'self',
           attendee_name: attendeeString,
         }),
@@ -440,7 +450,9 @@ export default function ProductDetailClient({
             </div>
 
             <p className="mt-2 text-[11px] font-semibold text-ochre-900">
-              {selectedSessionIsFull
+              {session === null
+                ? 'Choose a session to see available seats'
+                : selectedSessionIsFull
                 ? 'This session is fully booked'
                 : `${selectedTutorialDate?.available_slots ?? product.tutorial_capacity ?? 'Limited'} seats available`}
             </p>
@@ -508,8 +520,9 @@ export default function ProductDetailClient({
               <summary className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-xs text-charcoal-800">
                 <span className="min-w-0">
                   <span className="block font-bold">
-                    Selected: {formatSessionDate(selectedTutorialDate?.date ?? '')}
-                    {selectedTutorialDate && ` · ${selectedTutorialDate.time_start}–${selectedTutorialDate.time_end}`}
+                    {selectedTutorialDate
+                      ? `Selected: ${formatSessionDate(selectedTutorialDate.date)} · ${selectedTutorialDate.time_start}–${selectedTutorialDate.time_end}`
+                      : 'Choose a session'}
                   </span>
                   {selectedTutorialDate && (
                     <span className="mt-0.5 block truncate text-charcoal-500">{workshopVenue}</span>
@@ -574,7 +587,33 @@ export default function ProductDetailClient({
             </details>
           ) : (
             <p className="rounded-xl border border-abaca-200 bg-canvas px-3 py-2.5 text-xs text-charcoal-600">
-              One session is scheduled.
+              {session === null && (
+                <button
+                  type="button"
+                  onClick={() => selectSession(0)}
+                  className="w-full text-left"
+                >
+                  <span className="block font-bold text-charcoal-900">
+                    Choose this session
+                  </span>
+                  {selectedTutorialDate === undefined && product.tutorial_dates?.[0] && (
+                    <span className="mt-0.5 block">
+                      {formatSessionDate(product.tutorial_dates[0].date)} · {product.tutorial_dates[0].time_start}–{product.tutorial_dates[0].time_end}
+                    </span>
+                  )}
+                </button>
+              )}
+              {selectedTutorialDate && (
+                <span className="block">
+                  <span className="block font-bold text-charcoal-900">
+                    {formatSessionDate(selectedTutorialDate.date)} · {selectedTutorialDate.time_start}–{selectedTutorialDate.time_end}
+                  </span>
+                  <span className="mt-0.5 flex items-start gap-1.5">
+                    <MapPin size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
+                    <span>{workshopVenue}</span>
+                  </span>
+                </span>
+              )}
             </p>
           ) : (
             <p className="rounded-xl border border-abaca-200 bg-canvas p-3 text-sm leading-5 text-charcoal-600">
@@ -659,7 +698,7 @@ export default function ProductDetailClient({
             max={Math.max(1, selectedSessionCapacity)}
             label="Attendee quantity"
             onChange={handleQtyChange}
-            disabled={selectedSessionIsFull}
+            disabled={session === null || selectedSessionIsFull}
           />
 
           <fieldset>
@@ -714,7 +753,7 @@ export default function ProductDetailClient({
         <button
           type="button"
           onClick={() => void addToCart('workshop')}
-          disabled={busy || selectedSessionIsFull}
+          disabled={busy || session === null || selectedSessionIsFull}
           className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-crimson-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-crimson-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-700"
         >
           <CalendarDays size={17} aria-hidden="true" />
