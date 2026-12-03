@@ -508,11 +508,26 @@ export default function ProductForm({
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
-            <label htmlFor="product-price" className="mb-1.5 block text-sm font-semibold text-stone-700">Price per item <span className="text-crimson-700">*</span></label>
-            <div className="relative">
-              <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm font-semibold text-stone-500">₱</span>
-              <input id="product-price" className="input min-h-11 pl-8" type="number" min="0" step="0.01" inputMode="decimal" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder="0.00" required />
-            </div>
+  <label htmlFor="product-price" className="mb-1.5 block text-sm font-semibold text-stone-700">
+    Price per item <span className="text-crimson-700">*</span>
+  </label>
+  <div className="relative">
+    <span className="pointer-events-none absolute inset-y-0 left-3 z-10 flex items-center text-sm font-semibold text-stone-500">
+      ₱
+    </span>
+    <input
+      id="product-price"
+      className="input min-h-11 w-full !pl-10"
+      type="number"
+      min="0"
+      step="0.01"
+      inputMode="decimal"
+      value={form.price}
+      onChange={(e) => set('price', e.target.value)}
+      placeholder="0.00"
+      required
+    />
+  </div>
           </div>
           <div>
             <label htmlFor="product-stock" className="mb-1.5 block text-sm font-semibold text-stone-700">How many are available? <span className="text-crimson-700">*</span></label>
