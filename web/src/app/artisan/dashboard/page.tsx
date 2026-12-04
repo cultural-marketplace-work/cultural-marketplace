@@ -34,6 +34,7 @@ export default async function ArtisanDashboard() {
   const profile = await getArtisan(session.id);
   const { t } = await getArtisanTranslator(session.id);
   const isVerified = profile?.verification_status === 'approved';
+  const verificationSubmitted = profile?.application_submitted === true;
   const [products, orderRows, notifications] = isVerified
     ? await Promise.all([
         listArtisanProducts(session.id),
@@ -267,10 +268,20 @@ export default async function ArtisanDashboard() {
                 </div>
               </div>
               <div className="mt-6 flex flex-wrap gap-3">
-                <Link className="btn-primary" href="/artisan-verification">
-                  {applicationPending ? t('View verification') : t('Continue verification')}
-                  <ArrowRight size={16} aria-hidden="true" />
-                </Link>
+                {verificationSubmitted ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="btn-primary cursor-not-allowed opacity-60"
+                  >
+                    {t('Verification submitted')}
+                  </button>
+                ) : (
+                  <Link className="btn-primary" href="/artisan-verification">
+                    {t('Continue verification')}
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </Link>
+                )}
                 <Link className="btn-outline" href="/artisan/profile">{t('Edit profile')}</Link>
               </div>
             </section>

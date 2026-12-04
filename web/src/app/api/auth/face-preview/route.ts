@@ -37,7 +37,7 @@ export async function POST(req: Request) {
         distance: result.distance,
         message: result.match
           ? `Face matched your ID photo (${pct}% confidence).`
-          : `Face did not match ID photo (${pct}% match score). You can retake or proceed with manual review.`,
+          : `Face did not match your ID photo (${pct}% match score). Retake the selfie or upload the correct ID before continuing.`,
       });
     }
     return NextResponse.json({ status: 'no_face', match: false, no_face: true, message: result.message });
