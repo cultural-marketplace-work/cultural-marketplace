@@ -135,7 +135,7 @@ export default function LoginForm() {
             className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none"
             aria-hidden="true"
           />
-          {busy ? 'Logging in…' : 'Log In'}
+          {busy ? 'Signing in…' : 'Sign In'}
         </span>
       </button>
 
