@@ -232,7 +232,7 @@ export default function PortalSidebar({
                       key={item.href}
                       className={itemClass}
                       aria-disabled="true"
-                      title={t('Available after artisan verification')}
+                      title={t(item.href === '/artisan-verification' ? 'Verification already submitted' : 'Available after artisan verification')}
                     >
                       {Icon && (
                         <span className="relative inline-flex shrink-0">

@@ -172,6 +172,13 @@ export async function POST(req: Request) {
     if (!existingArtisan || existingArtisan.id !== session.id) {
       return NextResponse.json({ status: 'error', message: 'Your artisan profile could not be found.' }, { status: 404 });
     }
+    if (existingArtisan.application_submitted === true) {
+      return NextResponse.json({
+        status: 'error',
+        code: 'application_already_submitted',
+        message: 'Your verification application has already been submitted. Please wait for an administrator to reset it before submitting again.',
+      }, { status: 409 });
+    }
 
     const idType = (d.id_type ?? '').trim();
     const idFront = readFile(form.get('id_front'));
@@ -188,8 +195,20 @@ export async function POST(req: Request) {
     const indigenousAffiliation = String(form.get('indigenous_affiliation') ?? d.indigenous_affiliation ?? '').trim();
     const craftType = String(form.get('craft_type') ?? d.craft_type ?? '').trim();
     const businessName = String(form.get('business_name') ?? d.business_name ?? '').trim();
-    if (!proofCraft) {
-      return NextResponse.json({ status: 'error', message: 'Upload a production photo or video for Proof of Craft Production.' }, { status: 400 });
+    if (!idFront || !idBack) {
+      return NextResponse.json({ status: 'error', code: 'id_documents_required', message: 'Upload both sides of your government ID before continuing.' }, { status: 400 });
+    }
+    if (!selfie) {
+      return NextResponse.json({ status: 'error', code: 'selfie_required', message: 'Capture or upload a selfie before submitting your verification.' }, { status: 400 });
+    }
+    if (!affiliationProof || !affiliationProof.type.startsWith('image/')) {
+      return NextResponse.json({ status: 'error', code: 'affiliation_document_required', message: 'Upload an image of your affiliation supporting document before submitting.' }, { status: 400 });
+    }
+    if (!indigenousAffiliation || !craftType || !businessName) {
+      return NextResponse.json({ status: 'error', message: 'Complete your affiliation, craft specialization, and shop or workshop name before submitting.' }, { status: 400 });
+    }
+    if (proofUpload && !proofCraft) {
+      return NextResponse.json({ status: 'error', message: 'Proof of Craft must be a photo or video.' }, { status: 400 });
     }
     if (!sample1 || !sample2) {
       return NextResponse.json({ status: 'error', message: 'Upload both required product samples.' }, { status: 400 });
@@ -236,6 +255,23 @@ export async function POST(req: Request) {
     ]);
 
     const preOcr = parseOcrData(form.get('ocr_data'));
+    const detectedTypes = [...new Set(
+      [preOcr.front?.detected_id_type, preOcr.back?.detected_id_type].filter((value): value is string => Boolean(value)),
+    )];
+    if (detectedTypes.length === 0) {
+      return NextResponse.json({
+        status: 'error',
+        code: 'id_type_unrecognized',
+        message: 'We could not identify the ID type from your uploaded photos. Upload clearer photos before continuing.',
+      }, { status: 409 });
+    }
+    if (detectedTypes.some((detectedType) => detectedType !== idType)) {
+      return NextResponse.json({
+        status: 'error',
+        code: 'id_type_mismatch',
+        message: `The uploaded ID document does not match the selected type (${idType}). Select the correct type or upload the matching document.`,
+      }, { status: 409 });
+    }
     const ocrSides = [preOcr.front, preOcr.back].filter(
       (side): side is OcrApplicantFields => Boolean(side),
     );
@@ -270,7 +306,11 @@ export async function POST(req: Request) {
       if (verify.match) selfieEmbedding = verify.selfie_embedding;
       if (!verify.match) {
         await safeLogFaceAttempt({ email: d.email, result: 'no_match', distance: verify.distance, confidence: verify.similarity, detail: { step: 'verify', model: 'human.js' } });
-        notes.push(`Human.js face match score ${Math.round(verify.similarity * 100)}% — admin review is required. The selfie image is not retained.`);
+        return NextResponse.json({
+          status: 'error',
+          code: 'face_mismatch',
+          message: `The selfie does not match the face on your ID (${Math.round(verify.similarity * 100)}% match score). Retake the selfie or upload the correct ID before continuing.`,
+        }, { status: 409 });
       } else {
         await safeLogFaceAttempt({ email: d.email, result: 'match', distance: verify.distance, confidence: verify.similarity, detail: { step: 'verify', model: 'human.js' } });
       }
@@ -279,7 +319,11 @@ export async function POST(req: Request) {
       notes.push('Human.js face check could not complete; admin review is required.');
     } else if (verify.status === 'no_face') {
       await safeLogFaceAttempt({ email: d.email, result: 'error', detail: { step: 'verify', message: verify.message } });
-      notes.push(`Human.js could not verify the ID/selfie (${verify.message}) — admin review is required. The selfie image is not retained.`);
+      return NextResponse.json({
+        status: 'error',
+        code: 'face_not_detected',
+        message: `A face could not be detected clearly in the selfie or ID photo. Retake the selfie or upload a clearer ID photo before continuing. ${verify.message}`,
+      }, { status: 409 });
     }
 
     let duplicateOf: number | null = null;
@@ -338,14 +382,29 @@ export async function POST(req: Request) {
         notes.push('Duplicate ID check could not be completed; admin review is required.');
       }
     }
+    if (duplicateId) {
+      return NextResponse.json({
+        status: 'error',
+        code: 'duplicate_id',
+        message: 'This government ID number is already associated with another artisan account. Use your own ID to continue.',
+      }, { status: 409 });
+    }
 
-    const [idFrontReadable, idBackReadable, proofReadable, sample1Readable, sample2Readable] = await Promise.all([
+    const [idFrontReadable, idBackReadable, affiliationReadable, proofReadable, sample1Readable, sample2Readable] = await Promise.all([
       isReadableImage(idFront, idFrontBuf),
       isReadableImage(idBack, idBackBuf),
+      isReadableImage(affiliationProof, affiliationBuf),
       proofCraft?.type.startsWith('image/') ? isReadableImage(proofCraft, proofBuf) : Promise.resolve(false),
       isReadableImage(sample1, s1Buf),
       isReadableImage(sample2, s2Buf),
     ]);
+    if (!affiliationReadable) {
+      return NextResponse.json({
+        status: 'error',
+        code: 'affiliation_document_required',
+        message: 'The affiliation supporting document could not be read as an image. Upload a clear image and try again.',
+      }, { status: 400 });
+    }
 
     let idFrontPath: string | null = null;
     let idBackPath: string | null = null;
@@ -378,10 +437,16 @@ export async function POST(req: Request) {
       uploadOne(sample1, s1Buf, 'product-sample-1'),
       uploadOne(sample2, s2Buf, 'product-sample-2'),
     ]);
-    if (!proofPath) {
+    if (proofCraft && !proofPath) {
       return NextResponse.json({
         status: 'error',
         message: 'Proof of Craft Production could not be uploaded to Supabase Storage. Please submit again.',
+      }, { status: 500 });
+    }
+    if (!affiliationPath) {
+      return NextResponse.json({
+        status: 'error',
+        message: 'The affiliation supporting document could not be uploaded to Supabase Storage. Please submit again.',
       }, { status: 500 });
     }
     if (!s1Path || !s2Path) {
@@ -391,9 +456,6 @@ export async function POST(req: Request) {
       }, { status: 500 });
     }
 
-    const detectedTypes = [...new Set(
-      [preOcr.front?.detected_id_type, preOcr.back?.detected_id_type].filter((value): value is string => Boolean(value)),
-    )];
     const detectedIdType = detectedTypes.length === 1 ? detectedTypes[0] : null;
     const idDocumentsReadable = Boolean(
       idFrontPath && idBackPath &&
@@ -411,8 +473,8 @@ export async function POST(req: Request) {
       s1Path && s2Path && sample1Readable && sample2Readable &&
       sampleHashes[0] && sampleHashes[1] && sampleHashes[0] !== sampleHashes[1],
     ) ? 'pass' as const : 'fail' as const;
-    const proofOfCraftStatus = Boolean(
-      proofPath && proofCraft && (
+    const proofOfCraftStatus = !proofCraft || Boolean(
+      proofPath && (
         (proofCraft.type.startsWith('image/') && proofReadable) ||
         (proofCraft.type.startsWith('video/') && Boolean(proofBuf && proofBuf.byteLength > 0))
       ),

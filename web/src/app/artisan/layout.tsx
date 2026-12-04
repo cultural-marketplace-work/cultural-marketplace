@@ -57,19 +57,20 @@ export default async function ArtisanLayout({ children }: { children: React.Reac
   if (!session || session.role !== 'artisan') redirect('/auth/login?next=/artisan/dashboard');
   const artisan = await getArtisan(session.id);
   const isVerified = artisan?.verification_status === 'approved';
+  const verificationSubmitted = artisan?.application_submitted === true;
   const language = artisan?.preferred_language ?? 'en';
   const messages = await listArtisanUiTranslations(language);
-  const [unreadMessages, unreadNotifications] = isVerified
-    ? await Promise.all([
-        getUnreadArtisanMessageCount(session.id),
-        getUnreadNotificationCount(session.id, 'artisan'),
-      ])
-    : [0, 0];
+  const [unreadMessages, unreadNotifications] = await Promise.all([
+    isVerified ? getUnreadArtisanMessageCount(session.id) : Promise.resolve(0),
+    getUnreadNotificationCount(session.id, 'artisan'),
+  ]);
   const sections = SECTIONS.map((section) => ({
     ...section,
     items: section.items.map((item) => ({
       ...item,
-      disabled: !isVerified && !['/artisan/dashboard', '/artisan/profile', '/artisan-verification'].includes(item.href),
+      disabled: item.href === '/artisan-verification'
+        ? isVerified || verificationSubmitted
+        : !isVerified && !['/artisan/dashboard', '/artisan/profile', '/artisan/notifications'].includes(item.href),
       badge: item.href === '/artisan/messages'
         ? unreadMessages
         : item.href === '/artisan/notifications'

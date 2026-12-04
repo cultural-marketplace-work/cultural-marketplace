@@ -234,11 +234,11 @@ export function evaluateVerificationRules(evidence: VerificationEvidence): RuleR
     },
     {
       id: '11',
-      label: 'Proof of Craft Production',
+      label: 'Craft Production Evidence',
       status: evidence.proofOfCraftStatus === 'pass' ? 'pass' : 'review',
       detail: evidence.proofOfCraftStatus === 'pass'
-        ? 'Checks whether the required production photo or video has been uploaded and can be opened. The required production photo or video is uploaded and accessible.'
-        : 'Checks whether the required production photo or video has been uploaded and can be opened. The required production photo or video is missing or could not be opened.',
+        ? 'Any submitted production evidence is accessible; product samples are evaluated separately.'
+        : 'Submitted production evidence could not be opened.',
     },
     {
       id: '12',

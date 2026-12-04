@@ -21,8 +21,11 @@ const ID_PATTERNS = [
   /\b(\d{4}[- ]\d{7}[- ]\d{1})\b/,
   /\b([A-Z]{0,2}\d{2,4}[- ]\d{2,4}[- ]\d{4,8})\b/i,
   /\b(?:PCN|CRN|UMID|PHILSYS\s+CARD(?:\s+(?:NO|NUMBER))?|LICENSE(?:\s+(?:NO|NUMBER))?)\s*[:.#-]*\s*([A-Z0-9-]{8,24})\b/i,
-  /\bID\s*(?:NO|NUMBER)?[:.\s#]*([A-Z0-9-]{6,20})\b/i,
+  /\b(\d{3,4}[- ]\d{3,4}[- ]\d{3,4}(?:[- ]\d{3,4})?)\b/,
 ];
+
+const LABELED_ID_PATTERN =
+  /\b(?:ID(?!ENT(?:ITY|IFICATION)\b)|IDENTIFICATION)(?:\s*(?:NO|NUMBER))?[:.\s#-]*([A-Z0-9-]{6,24})\b/i;
 
 const FIELD_LABEL = /^(?:FULL NAME|NAME|PANGALAN|LAST NAME|SURNAME|APELYIDO|FIRST NAME|GIVEN NAME|MIDDLE NAME|PRESENT ADDRESS|RESIDENTIAL ADDRESS|PERMANENT ADDRESS|ADDRESS|TIRAHAN|DOB|DATE OF BIRTH|BIRTHDATE|BIRTH DATE|KAPANGANAKAN|SEX|GENDER|NATIONALITY|ID NUMBER|ID NO|DATE OF (?:EXPIRATION|EXPIRY)|EXPIRATION DATE|EXPIRY DATE|VALID (?:UNTIL|THROUGH|THRU)|EXPIRES|EXPIRATION|EXPIRY)\b/i;
 
@@ -44,12 +47,23 @@ function validIsoDate(year: number, month: number, day: number): string | null {
   return `${year.toString().padStart(4, '0')}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
 }
 
+function normalizeNumericDate(text: string): string | null {
+  const numeric = text.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.]((?:19|20)\d{2})\b/);
+  if (!numeric) return null;
+
+  const first = Number(numeric[1]);
+  const second = Number(numeric[2]);
+  const year = Number(numeric[3]);
+  if (first > 12) return validIsoDate(year, second, first);
+  return validIsoDate(year, first, second);
+}
+
 function normalizeDate(text: string): string | null {
   const iso = text.match(/\b((?:19|20)\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
   if (iso) return validIsoDate(Number(iso[1]), Number(iso[2]), Number(iso[3]));
 
-  const dmy = text.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.]((?:19|20)\d{2})\b/);
-  if (dmy) return validIsoDate(Number(dmy[3]), Number(dmy[2]), Number(dmy[1]));
+  const numeric = normalizeNumericDate(text);
+  if (numeric) return numeric;
 
   const monthNames = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
   const textual = text.match(/\b(\d{1,2})\s+([A-Za-z]{3,9})[,]?\s+((?:19|20)\d{2})\b|\b([A-Za-z]{3,9})\s+(\d{1,2})[,]?\s+((?:19|20)\d{2})\b/);
@@ -66,17 +80,7 @@ function normalizeExpiryDate(text: string): string | null {
   const iso = text.match(/\b((?:19|20)\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
   if (iso) return validIsoDate(Number(iso[1]), Number(iso[2]), Number(iso[3]));
 
-  const numeric = text.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.]((?:19|20)\d{2})\b/);
-  if (numeric) {
-    const first = Number(numeric[1]);
-    const second = Number(numeric[2]);
-    const year = Number(numeric[3]);
-    if (first > 12) return validIsoDate(year, second, first);
-    if (second > 12) return validIsoDate(year, first, second);
-    return validIsoDate(year, second, first);
-  }
-
-  return normalizeDate(text);
+  return normalizeNumericDate(text) ?? normalizeDate(text);
 }
 
 function extractExpiryDate(lines: string[]): { date: string | null; labelFound: boolean } {
@@ -114,8 +118,6 @@ export function extractOcrFields(rawText: string): OcrFields {
   const raw = rawText.replace(/\r/g, '\n').trim();
   const lines = raw.split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
 
-  const idNumber = ID_PATTERNS.map((pattern) => raw.match(pattern)?.[1]).find(Boolean) ?? null;
-
   let fullName = readLabeledValue(lines, /^(?:FULL\s+NAME|NAME|PANGALAN)\b/i);
   if (!fullName) {
     const first = readLabeledValue(lines, /^(?:FIRST\s+NAME|GIVEN\s+NAME)\b/i);
@@ -130,7 +132,12 @@ export function extractOcrFields(rawText: string): OcrFields {
   }
 
   const labeledDob = readLabeledValue(lines, /^(?:DOB|DATE\s+OF\s+BIRTH|BIRTH\s*DATE|BIRTHDATE|KAPANGANAKAN)\b/i);
-  const dob = normalizeDate(labeledDob ?? raw);
+  const dob = labeledDob ? normalizeDate(labeledDob) : null;
+  const idNumber = ID_PATTERNS
+    .map((pattern) => raw.match(pattern)?.[1])
+    .find((candidate): candidate is string => candidate !== undefined && !normalizeDate(candidate))
+    ?? raw.match(LABELED_ID_PATTERN)?.[1]
+    ?? null;
 
   const address = readLabeledValue(lines, /^(?:PRESENT\s+ADDRESS|RESIDENTIAL\s+ADDRESS|PERMANENT\s+ADDRESS|ADDRESS|TIRAHAN)\b/i)
     ?? lines.find((line) => /(?:purok|sitio|barangay|brgy|municipality|province|agusan)/i.test(line))

@@ -12,6 +12,7 @@ export default async function ArtisanVerificationPage() {
   const artisan = await getArtisan(session.id);
   if (!artisan) redirect('/auth/login?next=/artisan-verification');
   if (artisan.verification_status === 'approved') redirect('/artisan/dashboard');
+  if (artisan.application_submitted === true) redirect('/artisan/dashboard');
 
   return (
     <ArtisanRegistrationForm

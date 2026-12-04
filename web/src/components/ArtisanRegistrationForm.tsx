@@ -51,6 +51,28 @@ const DRAFT_STORAGE_KEY = 'cm_artisan_reg_draft_v2';
 const ACCOUNT_FIELD_ICON_CLASS =
   'pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400 transition-all duration-200 group-focus-within:scale-110 group-focus-within:text-crimson-700 motion-reduce:transition-none';
 
+function getDetectedIdTypes(ocr: Partial<Record<'front' | 'back', OcrApplicantFields>> | null): string[] {
+  return [...new Set(
+    [ocr?.front?.detected_id_type, ocr?.back?.detected_id_type]
+      .filter((value): value is string => Boolean(value?.trim()))
+      .map((value) => value.trim()),
+  )];
+}
+
+function getIdTypeValidationError(
+  selectedType: string,
+  ocr: Partial<Record<'front' | 'back', OcrApplicantFields>> | null,
+): string | null {
+  const detectedTypes = getDetectedIdTypes(ocr);
+  if (detectedTypes.length === 0) {
+    return 'We could not identify the ID type from your uploaded photos. Upload clearer photos before continuing.';
+  }
+  const mismatch = detectedTypes.find((detectedType) => detectedType !== selectedType);
+  return mismatch
+    ? `The selected ID type (${selectedType}) does not match the document type detected on the uploaded ID (${mismatch}). Select the correct type or upload the matching document.`
+    : null;
+}
+
 function suppressTensorFlowLiteInfo() {
   const originalConsoleError = console.error;
   const filteredConsoleError: typeof console.error = (...args) => {
@@ -180,11 +202,16 @@ export default function ArtisanRegistrationForm({
       if (data && typeof data === 'object') {
         setAccountNoticeOpen(data.step === 'account');
         if (data.form) {
-          setForm((prev) => ({
-            ...prev,
-            ...data.form,
-            preferred_language: data.form.preferred_language === 'ceb' ? 'ceb' : 'en',
-          }));
+          setForm((prev) => {
+            const restored = { ...prev, ...data.form };
+            if (typeof restored.id_number === 'string' && restored.id_number.trim().toUpperCase() === 'ENTITY') {
+              restored.id_number = '';
+            }
+            return {
+              ...restored,
+              preferred_language: data.form.preferred_language === 'ceb' ? 'ceb' : 'en',
+            };
+          });
         }
         if (typeof data.firstName === 'string' && typeof data.lastName === 'string') {
           setFirstName(data.firstName);
@@ -466,6 +493,7 @@ export default function ArtisanRegistrationForm({
     setError('');
     setOcrBusy(true);
     setOcrHint(`Compressing the ${side} of your ID…`);
+    const previousOcr = cachedOcr?.[side];
     let workerPromise: Promise<Tesseract.Worker> | null = null;
     let imageReady = false;
 
@@ -536,13 +564,25 @@ export default function ArtisanRegistrationForm({
       const combinedOcr = { ...priorOcr, [side]: applicantFields };
       setCachedOcr(combinedOcr);
 
-      setForm((prev) => ({
-        ...prev,
-        name: applicantFields.full_name && !prev.name.trim() ? applicantFields.full_name : prev.name,
-        id_number: applicantFields.id_number && !prev.id_number.trim() ? applicantFields.id_number : prev.id_number,
-        dob: applicantFields.dob && !prev.dob.trim() ? applicantFields.dob : prev.dob,
-        location: applicantFields.address && !prev.location.trim() ? applicantFields.address : prev.location,
-      }));
+      setForm((prev) => {
+        const currentIdNumber = prev.id_number.trim();
+        const currentDob = prev.dob.trim();
+        const isPreviousOcrIdNumber = Boolean(previousOcr?.id_number?.trim()) &&
+          currentIdNumber === previousOcr?.id_number?.trim();
+        const isPreviousOcrDob = Boolean(previousOcr?.dob?.trim()) &&
+          currentDob === previousOcr?.dob?.trim();
+        return {
+          ...prev,
+          name: applicantFields.full_name && !prev.name.trim() ? applicantFields.full_name : prev.name,
+          id_number: currentIdNumber.toUpperCase() === 'ENTITY' || isPreviousOcrIdNumber
+            ? applicantFields.id_number ?? ''
+            : applicantFields.id_number && !currentIdNumber ? applicantFields.id_number : prev.id_number,
+          dob: isPreviousOcrDob
+            ? applicantFields.dob ?? ''
+            : applicantFields.dob && !currentDob ? applicantFields.dob : prev.dob,
+          location: applicantFields.address && !prev.location.trim() ? applicantFields.address : prev.location,
+        };
+      });
 
       const itemsFound = [
         applicantFields.full_name && 'Name',
@@ -578,6 +618,12 @@ export default function ArtisanRegistrationForm({
 
   async function submitDetails(e: React.FormEvent) {
     e.preventDefault();
+    const idTypeError = getIdTypeValidationError(form.id_type, cachedOcr);
+    if (idTypeError) {
+      setStep('id');
+      setError(idTypeError);
+      return;
+    }
     if (blockForMissingFields('Applicant Information', [
       ...(!form.name.trim() ? ['full name'] : []),
       ...(!form.id_number.trim() ? ['government ID number'] : []),
@@ -593,7 +639,11 @@ export default function ArtisanRegistrationForm({
       const res = await fetch('/api/auth/register-artisan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, password: undefined }),
+        body: JSON.stringify({
+          ...form,
+          password: undefined,
+          detected_id_type: getDetectedIdTypes(cachedOcr)[0] ?? '',
+        }),
       });
       const data = await res.json();
       if (res.ok && data.status === 'success') {
@@ -602,6 +652,7 @@ export default function ArtisanRegistrationForm({
         setServices(data.services ?? { ocr: true, face: false, storage: false });
         setStep('face');
       } else {
+        if (data.code === 'id_type_mismatch' || data.code === 'id_type_unrecognized') setStep('id');
         setError(data.message || 'Registration failed.');
       }
     } catch {
@@ -990,7 +1041,11 @@ export default function ArtisanRegistrationForm({
       {
         step: 'face',
         label: 'Liveness & Face Verification',
-        missing: !selfie ? ['selfie photo'] : [],
+        missing: [
+          ...(!selfie ? ['selfie photo'] : []),
+          ...(!['passed', 'unavailable', 'manual_review'].includes(livenessStatus) ? ['liveness result'] : []),
+          ...(!['match', 'manual_review'].includes(faceResult) ? ['face comparison result'] : []),
+        ],
       },
       {
         step: 'credentials',
@@ -999,7 +1054,7 @@ export default function ArtisanRegistrationForm({
           ...(!form.indigenous_affiliation.trim() ? ['indigenous community / affiliation'] : []),
           ...(!form.craft_type.trim() ? ['craft specialization'] : []),
           ...(!form.business_name.trim() ? ['shop / workshop name'] : []),
-          ...(!proofCraft ? ['proof of craft photo or video'] : []),
+          ...(!affiliationProof ? ['affiliation supporting document'] : []),
           ...(!sample1 ? ['product sample 1'] : []),
           ...(!sample2 ? ['product sample 2'] : []),
         ],
@@ -1014,15 +1069,17 @@ export default function ArtisanRegistrationForm({
       return;
     }
 
-    if (!proofCraft) {
-      setError('Upload a production photo or video for Proof of Craft Production.');
+    const idTypeError = getIdTypeValidationError(form.id_type, cachedOcr);
+    if (idTypeError) {
+      setStep('id');
+      setError(idTypeError);
       return;
     }
     if (!sample1 || !sample2) {
       setError('Upload both required distinct product samples.');
       return;
     }
-    if (!proofCraft.type.startsWith('image/') && !proofCraft.type.startsWith('video/')) {
+    if (proofCraft && !proofCraft.type.startsWith('image/') && !proofCraft.type.startsWith('video/')) {
       setError('Proof of Craft must be a photo or video.');
       return;
     }
@@ -1030,7 +1087,9 @@ export default function ArtisanRegistrationForm({
       setError('Both product samples must be photos.');
       return;
     }
-    const oversized = [proofCraft, sample1, sample2].find((file) => file.size > 8 * 1024 * 1024);
+    const oversized = [proofCraft, sample1, sample2]
+      .filter((file): file is File => Boolean(file))
+      .find((file) => file.size > 8 * 1024 * 1024);
     if (oversized) {
       setError(`${oversized.name} is larger than 8 MB. Please choose a smaller file.`);
       return;
@@ -1069,7 +1128,11 @@ export default function ArtisanRegistrationForm({
         const reReg = await fetch('/api/auth/register-artisan', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...form, liveness_challenge_order: livenessChallengeOrder.join(',') }),
+          body: JSON.stringify({
+            ...form,
+            detected_id_type: getDetectedIdTypes(cachedOcr)[0] ?? '',
+            liveness_challenge_order: livenessChallengeOrder.join(','),
+          }),
         });
         const reData = await reReg.json();
         if (reData.status === 'success' && reData.token) {
@@ -1088,6 +1151,9 @@ export default function ArtisanRegistrationForm({
         setSelfie(null);
         localStorage.removeItem(draftStorageKey);
       } else {
+        if (data.code === 'duplicate_id') setStep('details');
+        if (data.code === 'id_type_mismatch' || data.code === 'id_type_unrecognized') setStep('id');
+        if (data.code === 'face_mismatch' || data.code === 'face_not_detected') setStep('face');
         setError(data.message || 'Registration failed.');
       }
     } catch {
@@ -1884,6 +1950,11 @@ export default function ArtisanRegistrationForm({
                     ...(!idFront ? ['front of government ID'] : []),
                     ...(!idBack ? ['back of government ID'] : []),
                   ])) return;
+                  const idTypeError = getIdTypeValidationError(form.id_type, cachedOcr);
+                  if (idTypeError) {
+                    setError(idTypeError);
+                    return;
+                  }
                   setError('');
                   setStep('details');
                 }}
@@ -1999,12 +2070,12 @@ export default function ArtisanRegistrationForm({
 
             {error && <p className={`mt-4 rounded-lg border border-red-200 bg-red-50 text-red-600 ${compactVerification ? 'p-2 text-xs' : 'p-2.5 text-sm'}`} role="alert">{error}</p>}
 
-            <div className={compactVerification ? 'mt-4 grid grid-cols-1 gap-2' : 'mt-6 grid grid-cols-2 gap-3'}>
-              <button type="button" className={compactVerification ? compactWideOutlineButton : 'btn-outline py-3 font-bold'} disabled={busy} onClick={() => setStep('id')}>
-                ← Back to ID Validation
-              </button>
+            <div className="mt-4 grid grid-cols-1 gap-2">
               <button className={compactVerification ? compactWidePrimaryButton : 'btn-primary py-3 font-bold'} disabled={busy} type="submit">
                 {busy ? 'Validating details…' : 'Continue to Liveness & Face →'}
+              </button>
+              <button type="button" className={compactVerification ? compactWideOutlineButton : 'btn-outline py-3 font-bold'} disabled={busy} onClick={() => setStep('id')}>
+                ← Back to ID Validation
               </button>
             </div>
           </form>}
@@ -2039,15 +2110,8 @@ export default function ArtisanRegistrationForm({
             <>
           {/* ID Summary Check */}
           <div>
-            <div className={`flex ${compactVerification ? 'flex-wrap gap-2' : 'items-center justify-between'}`}>
+            <div className="flex items-center justify-between">
               <h2 className="font-semibold text-stone-800">1. Government ID Verification</h2>
-              <button
-                type="button"
-                onClick={() => setStep('details')}
-                className={`${compactVerification ? 'text-[10px]' : 'text-xs'} text-brand-600 hover:underline`}
-              >
-                ← Edit details or change ID
-              </button>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-3">
               <div className="rounded-xl border border-stone-200 bg-stone-50/50 p-2 text-center">
@@ -2080,7 +2144,7 @@ export default function ArtisanRegistrationForm({
 
           {/* Live Selfie */}
           <div className="border-t border-stone-200 pt-5">
-            <h2 className="font-semibold text-stone-800">Stage 3: Liveness &amp; Facial Verification</h2>
+            <h2 className="font-semibold text-stone-800">Stage 4: Liveness &amp; Facial Verification</h2>
             <p className="mt-1 text-xs text-stone-500">
               MediaPipe Face Mesh runs in your browser and asks you to blink twice and turn your head both ways. The live stream and landmarks stay in your browser. The captured selfie is sent temporarily for face-to-ID comparison and is not saved; if checks pass, an encrypted numerical face template may be retained for duplicate detection. Challenge-based liveness is a screening aid, not a guarantee against spoofing.
             </p>
@@ -2128,7 +2192,7 @@ export default function ArtisanRegistrationForm({
       <div>
         <p className="font-semibold">Face match score below threshold</p>
         <p className="text-[11px] text-ochre-800 mt-0.5">
-          {faceMessage || 'You can retake photo or submit anyway for manual admin review.'}
+          {faceMessage || 'Retake the selfie or upload the correct ID before continuing.'}
         </p>
       </div>
     </div>
@@ -2334,10 +2398,7 @@ export default function ArtisanRegistrationForm({
               )}
             </div>
           </div>
-          <div className={`grid border-t border-stone-200 ${compactVerification ? 'grid-cols-1 gap-2 pt-4' : 'grid-cols-2 gap-3 pt-5'}`}>
-            <button type="button" className={compactVerification ? compactWideOutlineButton : 'btn-outline py-3 font-bold'} onClick={() => { stopCamera(); setStep('details'); }}>
-              ← Back to Applicant Details
-            </button>
+          <div className="grid grid-cols-1 gap-2 border-t border-stone-200 pt-4">
             <button
               type="button"
               className={compactVerification ? compactWidePrimaryButton : 'btn-primary py-3 font-bold'}
@@ -2346,12 +2407,27 @@ export default function ArtisanRegistrationForm({
                 if (blockForMissingFields('Liveness & Face Verification', [
                   ...(!selfie ? ['selfie photo'] : []),
                 ])) return;
+                if (faceResult === 'mismatch') {
+                  setError('The selfie does not match the face on your ID. Retake the selfie or upload the correct ID before continuing.');
+                  return;
+                }
+                if (faceResult === 'no_face') {
+                  setError('A face could not be detected clearly in the selfie or ID photo. Retake the selfie or upload a clearer ID photo before continuing.');
+                  return;
+                }
+                if (faceResult !== 'match' && faceResult !== 'manual_review') {
+                  setError('Complete the face comparison before continuing. If automatic comparison is unavailable, the application can be sent for admin review.');
+                  return;
+                }
                 stopCamera();
                 setError('');
                 setStep('credentials');
               }}
             >
               Continue to Affiliation &amp; Craft →
+            </button>
+            <button type="button" className={compactVerification ? compactWideOutlineButton : 'btn-outline py-3 font-bold'} onClick={() => { stopCamera(); setStep('details'); }}>
+              ← Back to Applicant Details
             </button>
           </div>
             </>
@@ -2361,9 +2437,9 @@ export default function ArtisanRegistrationForm({
           {step === 'credentials' && (
             <>
           <section className="space-y-4">
-            <h2 className="font-semibold text-stone-800">Stage 4: Indigenous Affiliation &amp; Craft Credentials</h2>
+            <h2 className="font-semibold text-stone-800">Stage 5: Indigenous Affiliation &amp; Craft Credentials</h2>
             <p className="text-xs text-stone-500">
-              Provide your community affiliation and, if available, supporting evidence. Missing or uncertain information will be sent for admin review.
+              Provide your community affiliation, required supporting evidence, and craft credentials. Missing information must be completed before submission.
             </p>
             <div>
               <label className={labelClass} htmlFor="indigenous_affiliation">Indigenous community / affiliation</label>
@@ -2402,7 +2478,7 @@ export default function ArtisanRegistrationForm({
               />
             </div>
             <div>
-              <p className={labelClass}>Affiliation supporting document</p>
+              <p className={labelClass}>Affiliation supporting document (required)</p>
               <p className="mb-2 text-xs text-stone-500">Upload an image of a supporting document for admin review.</p>
               {affiliationProofPreview ? (
                 <div className="flex items-center gap-3">
@@ -2453,14 +2529,14 @@ export default function ArtisanRegistrationForm({
           <div className="border-t border-stone-200 pt-5">
             <h3 className="font-semibold text-stone-800">Craft production evidence &amp; samples</h3>
             <p className="mt-1 text-xs text-stone-500">
-              Attach a readable photo or video of your craft and two distinct product samples.
+              Upload two distinct product sample photos.
             </p>
 
             <div className="mt-3 grid grid-cols-3 gap-3">
               {([
-  ['proof', proofRef, proofCraft, setProofCraft, proofPreview, setProofPreview, 'Craft', 'Proof of Craft *'],
   ['sample1', s1Ref, sample1, setSample1, s1Preview, setS1Preview, 'Sample', 'Product Sample 1 *'],
   ['sample2', s2Ref, sample2, setSample2, s2Preview, setS2Preview, 'Sample', 'Product Sample 2 *'],
+  ['proof', proofRef, proofCraft, setProofCraft, proofPreview, setProofPreview, 'Craft', 'Proof of Craft'],
 ] as const).map(([side, ref, file, setFile, preview, setPreview, icon, label]) => (
                 <div key={side} className="rounded-xl border-2 border-dashed border-stone-200 p-2 text-center">
                   {preview || (side === 'proof' && file) ? (
@@ -2520,11 +2596,8 @@ export default function ArtisanRegistrationForm({
             </div>
           </div>
 
-          <div className={`border-t border-stone-200 ${compactVerification ? 'pt-4' : 'pt-5'}`}>
-            <div className={compactVerification ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-3'}>
-              <button type="button" className={compactVerification ? compactWideOutlineButton : 'btn-outline py-3 font-bold'} disabled={busy} onClick={() => setStep('face')}>
-                ← Back to Liveness &amp; Face
-              </button>
+          <div className="border-t border-stone-200 pt-4">
+            <div className="grid grid-cols-1 gap-2">
               <button
                 className={compactVerification
                   ? `${compactWidePrimaryButton} shadow-sm`
@@ -2533,6 +2606,9 @@ export default function ArtisanRegistrationForm({
                 type="submit"
               >
                 {busy ? 'Submitting application… ' : 'Submit Verification →'}
+              </button>
+              <button type="button" className={compactVerification ? compactWideOutlineButton : 'btn-outline py-3 font-bold'} disabled={busy} onClick={() => setStep('face')}>
+                ← Back to Liveness &amp; Face
               </button>
             </div>
             <p className="mt-2 text-center text-xs text-stone-400">

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { getArtisan, getArtisanByEmail } from '@/lib/db';
+import { getArtisan, getArtisanByEmail, hasDuplicateArtisanIdNumber } from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { sealPending } from '@/lib/pendingToken';
 
@@ -25,7 +25,11 @@ export async function POST(req: Request) {
     const name = (body.name ?? '').trim();
     const email = (body.email ?? '').trim();
     const idType = (body.id_type ?? '').trim();
+    const idNumber = (body.id_number ?? '').trim();
+    const detectedIdType = (body.detected_id_type ?? '').trim();
     const address = (body.location ?? '').trim();
+    const dateOfBirth = (body.dob ?? '').trim();
+    const phone = (body.phone ?? '').trim();
     const session = await getSession();
     if (!session || session.role !== 'artisan' || session.email.toLowerCase() !== email.toLowerCase()) {
       return NextResponse.json({ status: 'error', message: 'Log in to your artisan account before submitting verification.' }, { status: 401 });
@@ -35,8 +39,41 @@ export async function POST(req: Request) {
     if (!user || !artisan) {
       return NextResponse.json({ status: 'error', message: 'Your artisan account could not be found.' }, { status: 404 });
     }
+    if (artisan.application_submitted === true) {
+      return NextResponse.json({
+        status: 'error',
+        code: 'application_already_submitted',
+        message: 'Your verification application has already been submitted. Please wait for an administrator to reset it before submitting again.',
+      }, { status: 409 });
+    }
     if (!name || name !== user.name) {
       return NextResponse.json({ status: 'error', message: 'Your account name could not be verified.' }, { status: 400 });
+    }
+    if (!idType || !idNumber || !dateOfBirth || !address || !phone) {
+      return NextResponse.json({
+        status: 'error',
+        message: 'Complete all required applicant details before continuing to liveness verification.',
+      }, { status: 400 });
+    }
+    if (!detectedIdType) {
+      return NextResponse.json({
+        status: 'error',
+        code: 'id_type_unrecognized',
+        message: 'We could not identify the ID type from your uploaded photos. Upload clearer photos before continuing.',
+      }, { status: 409 });
+    }
+    if (detectedIdType !== idType) {
+      return NextResponse.json({
+        code: 'id_type_mismatch',
+        status: 'error',
+        message: `The selected ID type (${idType}) does not match the document type detected on the uploaded ID (${detectedIdType}). Select the correct type or upload the matching document.`,
+      }, { status: 400 });
+    }
+    if (idNumber && await hasDuplicateArtisanIdNumber(idNumber, artisan.id)) {
+      return NextResponse.json({
+        status: 'error',
+        message: 'This government ID number is already associated with another artisan account. Use your own ID to continue.',
+      }, { status: 409 });
     }
     const requestedChallengeOrder = (body.liveness_challenge_order ?? '').split(',');
     const challengeOrder = requestedChallengeOrder.length === 2 &&
