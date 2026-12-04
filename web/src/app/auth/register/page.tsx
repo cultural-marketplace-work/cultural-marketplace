@@ -60,7 +60,7 @@ export default async function RegisterPage() {
             />
           </div>
 
-          {/* Sign In Link */}
+          {/* Log In Link */}
           <p className="mt-2 text-center text-[12px] leading-snug text-stone-500">
             Already have an account?{' '}
             <Link
@@ -68,7 +68,7 @@ export default async function RegisterPage() {
               href="/auth/login"
             >
               <LogIn size={13} aria-hidden="true" />
-              Log in
+              Log In
             </Link>
           </p>
           <p className="mt-0.5 text-center text-[12px] leading-snug text-stone-500">

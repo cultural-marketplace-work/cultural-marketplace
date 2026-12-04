@@ -16,13 +16,13 @@ export default function DonutChart({
     <div className="flex flex-col items-center gap-4 sm:flex-row">
       <svg viewBox="0 0 42 42" className="h-36 w-36 shrink-0" role="img" aria-label="Share breakdown">
         <circle cx="21" cy="21" r="15.9155" fill="none" stroke="#f5f5f4" strokeWidth="6" />
-        {slices.map((s) => {
+        {slices.map((s, index) => {
           const pct = (s.value / total) * 100;
           const offset = 25 - acc;
           acc += pct;
           return (
             <circle
-              key={s.label} cx="21" cy="21" r="15.9155" fill="none"
+              key={`${s.label}-${index}`} cx="21" cy="21" r="15.9155" fill="none"
               stroke={s.color} strokeWidth="6"
               strokeDasharray={`${pct} ${100 - pct}`} strokeDashoffset={offset}
             >
@@ -35,8 +35,8 @@ export default function DonutChart({
       </svg>
 
       <ul className="w-full min-w-0 space-y-1.5 text-sm">
-        {slices.map((s) => (
-          <li key={s.label} className="flex items-center justify-between gap-2">
+        {slices.map((s, index) => (
+          <li key={`${s.label}-${index}`} className="flex items-center justify-between gap-2">
             <span className="flex min-w-0 items-center gap-2 text-stone-600">
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
               <span className="truncate capitalize">{s.label}</span>

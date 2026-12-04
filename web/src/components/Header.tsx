@@ -206,7 +206,7 @@ export default async function Header() {
               href="/auth/login"
               className="flex min-h-[38px] flex-1 items-center justify-center rounded-lg border border-crimson-600 bg-white px-3 py-2 text-xs font-semibold text-charcoal-900 transition hover:bg-crimson-50"
             >
-              Sign In
+              Log In
             </Link>
 
             <Link

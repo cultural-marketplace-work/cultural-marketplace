@@ -33,7 +33,7 @@ export async function POST(req: Request) {
       });
     } catch { /* ignore */ }
 
-    return NextResponse.json({ status: 'success', message: 'Your password has been updated. You can now sign in.' });
+    return NextResponse.json({ status: 'success', message: 'Your password has been updated. You can now log in.' });
   } catch {
     return NextResponse.json({ status: 'error', message: 'Could not reset password. Please try again.' }, { status: 500 });
   }

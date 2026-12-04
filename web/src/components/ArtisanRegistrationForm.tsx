@@ -340,6 +340,12 @@ export default function ArtisanRegistrationForm({
     setForm((f) => ({ ...f, [k]: v }));
   }
 
+  function blockForMissingFields(section: string, missing: string[]) {
+    if (missing.length === 0) return false;
+    setError(`Please complete the required fields in ${section}: ${missing.join(', ')}.`);
+    return true;
+  }
+
   function updateOtpDigit(index: number, value: string) {
     const digits = value.replace(/\D/g, '');
     if (digits.length > 1) {
@@ -572,6 +578,15 @@ export default function ArtisanRegistrationForm({
 
   async function submitDetails(e: React.FormEvent) {
     e.preventDefault();
+    if (blockForMissingFields('Applicant Information', [
+      ...(!form.name.trim() ? ['full name'] : []),
+      ...(!form.id_number.trim() ? ['government ID number'] : []),
+      ...(!form.dob.trim() ? ['date of birth'] : []),
+      ...(!form.email.trim() ? ['email address'] : []),
+      ...(!form.phone.trim() ? ['mobile number'] : []),
+      ...(!form.location.trim() ? ['address shown on ID'] : []),
+    ])) return;
+
     setBusy(true);
     setError('');
     try {
@@ -637,6 +652,8 @@ export default function ArtisanRegistrationForm({
     let lastVideoTime = -1;
     let lastProcessedAt = 0;
     let landmarker: FaceLandmarker | null = null;
+    let initializationTimedOut = false;
+    let initializationTimer: number | null = null;
     let lastMessage = '';
     const restoreConsoleError = suppressTensorFlowLiteInfo();
 
@@ -649,12 +666,13 @@ export default function ArtisanRegistrationForm({
 
     async function initialize() {
       setLivenessStatus('loading');
+      setPrompt('Loading the on-device liveness check…');
       try {
         const { FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
         const vision = await FilesetResolver.forVisionTasks(
           'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm',
         );
-        landmarker = await FaceLandmarker.createFromOptions(vision, {
+        const initializedLandmarker = await FaceLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
           },
@@ -662,10 +680,14 @@ export default function ArtisanRegistrationForm({
           numFaces: 2,
           outputFaceBlendshapes: true,
         });
-        if (cancelled) {
-          landmarker.close();
-          landmarker = null;
+        if (cancelled || initializationTimedOut) {
+          initializedLandmarker.close();
           return;
+        }
+        landmarker = initializedLandmarker;
+        if (initializationTimer !== null) {
+          window.clearTimeout(initializationTimer);
+          initializationTimer = null;
         }
         faceLandmarkerRef.current = landmarker;
         setLivenessStatus('checking');
@@ -717,17 +739,27 @@ export default function ArtisanRegistrationForm({
       } catch (cause) {
         restoreConsoleError();
         console.error('Could not initialize MediaPipe Face Landmarker:', cause);
-        if (!cancelled) {
+        if (initializationTimer !== null) {
+          window.clearTimeout(initializationTimer);
+          initializationTimer = null;
+        }
+        if (!cancelled && !initializationTimedOut) {
           setLivenessStatus('unavailable');
           setPrompt('The liveness check is unavailable. You may capture for manual admin review.');
         }
       }
     }
 
+    initializationTimer = window.setTimeout(() => {
+      initializationTimedOut = true;
+      setLivenessStatus('unavailable');
+      setPrompt('The liveness model is taking too long to load. You may capture for manual admin review.');
+    }, 30_000);
     void initialize();
     return () => {
       cancelled = true;
       restoreConsoleError();
+      if (initializationTimer !== null) window.clearTimeout(initializationTimer);
       window.cancelAnimationFrame(animationFrame);
       landmarker?.close();
       if (faceLandmarkerRef.current === landmarker) faceLandmarkerRef.current = null;
@@ -753,8 +785,8 @@ export default function ArtisanRegistrationForm({
     livenessSessionRef.current = livenessSession;
     setLivenessChallengeOrder(livenessSession.order);
     setLivenessCompleted([]);
-    setLivenessStatus('loading');
-    setLivenessMessage('Loading the on-device liveness check…');
+    setLivenessStatus('idle');
+    setLivenessMessage('Waiting for the camera feed before starting the liveness check…');
     setError('');
     setCameraError('');
     setCamReady(false);
@@ -933,6 +965,55 @@ export default function ArtisanRegistrationForm({
 
   async function finalSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const requiredSections: Array<{ step: Step; label: string; missing: string[] }> = [
+      {
+        step: 'id',
+        label: 'Government ID',
+        missing: [
+          ...(!form.id_type.trim() ? ['valid ID type'] : []),
+          ...(!idFront ? ['front of government ID'] : []),
+          ...(!idBack ? ['back of government ID'] : []),
+        ],
+      },
+      {
+        step: 'details',
+        label: 'Applicant Information',
+        missing: [
+          ...(!form.name.trim() ? ['full name'] : []),
+          ...(!form.id_number.trim() ? ['government ID number'] : []),
+          ...(!form.dob.trim() ? ['date of birth'] : []),
+          ...(!form.email.trim() ? ['email address'] : []),
+          ...(!form.phone.trim() ? ['mobile number'] : []),
+          ...(!form.location.trim() ? ['address shown on ID'] : []),
+        ],
+      },
+      {
+        step: 'face',
+        label: 'Liveness & Face Verification',
+        missing: !selfie ? ['selfie photo'] : [],
+      },
+      {
+        step: 'credentials',
+        label: 'Affiliation & Craft Credentials',
+        missing: [
+          ...(!form.indigenous_affiliation.trim() ? ['indigenous community / affiliation'] : []),
+          ...(!form.craft_type.trim() ? ['craft specialization'] : []),
+          ...(!form.business_name.trim() ? ['shop / workshop name'] : []),
+          ...(!proofCraft ? ['proof of craft photo or video'] : []),
+          ...(!sample1 ? ['product sample 1'] : []),
+          ...(!sample2 ? ['product sample 2'] : []),
+        ],
+      },
+    ];
+    const incompleteSection = requiredSections.find((section) => section.missing.length > 0);
+    if (incompleteSection) {
+      setStep(incompleteSection.step);
+      setError(
+        `Please complete the required fields in ${incompleteSection.label}: ${incompleteSection.missing.join(', ')}.`,
+      );
+      return;
+    }
+
     if (!proofCraft) {
       setError('Upload a production photo or video for Proof of Craft Production.');
       return;
@@ -1168,7 +1249,7 @@ export default function ArtisanRegistrationForm({
                 {t('Join the Community')}
               </h1>
               <p className="mx-auto mt-2 max-w-md text-[12px] leading-[1.4] text-stone-500">
-                {t('Create an artisan account to share your crafts and cultural experiences. Complete artisan verification after signing in to access artisan tools.')}
+                {t('Create an artisan account to share your crafts and cultural experiences. Complete artisan verification after logging in to access artisan tools.')}
               </p>
             </div>
 
@@ -1403,7 +1484,7 @@ export default function ArtisanRegistrationForm({
                   className="inline-flex items-center gap-1 font-medium text-crimson-700 no-underline transition hover:text-crimson-800"
                 >
                   <LogIn size={13} aria-hidden="true" />
-                  {t('Log in')}
+                  {t('Log In')}
                 </Link>
               </p>
               <Link
@@ -1447,7 +1528,7 @@ export default function ArtisanRegistrationForm({
               Join the Community
             </h1>
             <p className="mx-auto mt-2 max-w-md text-[12px] leading-[1.4] text-stone-500">
-              Create an artisan account to share your crafts and cultural experiences. Complete artisan verification after signing in to access artisan tools.
+              Create an artisan account to share your crafts and cultural experiences. Complete artisan verification after logging in to access artisan tools.
             </p>
 
             <div className="mt-4 border-t border-stone-200 pt-2">
@@ -1549,7 +1630,7 @@ export default function ArtisanRegistrationForm({
                   className="inline-flex items-center gap-1 font-semibold text-crimson-700 no-underline transition hover:text-crimson-800"
                 >
                   <LogIn size={13} aria-hidden="true" />
-                  Log in
+                  Log In
                 </Link>
               </p>
               <Link
@@ -1797,7 +1878,15 @@ export default function ArtisanRegistrationForm({
                 type="button"
                 className={compactIdVerification ? compactWidePrimaryButton : 'btn-primary w-full py-3 font-bold'}
                 disabled={ocrBusy}
-                onClick={() => { setError(''); setStep('details'); }}
+                onClick={() => {
+                  if (blockForMissingFields('Government ID', [
+                    ...(!form.id_type.trim() ? ['valid ID type'] : []),
+                    ...(!idFront ? ['front of government ID'] : []),
+                    ...(!idBack ? ['back of government ID'] : []),
+                  ])) return;
+                  setError('');
+                  setStep('details');
+                }}
               >
                 {compactIdVerification ? 'Upload' : 'Continue to Applicant Details →'}
               </button>
@@ -1809,7 +1898,7 @@ export default function ArtisanRegistrationForm({
             </div>
           )}
 
-          {step === 'details' && <form onSubmit={submitDetails}>
+          {step === 'details' && <form noValidate onSubmit={submitDetails}>
             <div className={`flex border-b border-stone-200 pb-2 ${compactVerification ? 'flex-col items-start gap-1' : 'items-center justify-between'}`}>
               <h2 className="text-sm font-bold uppercase tracking-wider text-stone-700">
                 Applicant Information
@@ -2131,7 +2220,8 @@ export default function ArtisanRegistrationForm({
                       {livenessStatus === 'loading' ? 'Loading on-device liveness model…'
                         : livenessStatus === 'passed' ? 'Liveness check passed'
                           : livenessStatus === 'unavailable' ? 'Liveness check unavailable'
-                            : `Liveness challenges: ${livenessCompleted.length}/${livenessChallengeOrder.length || 2}`}
+                            : livenessStatus === 'idle' ? 'Waiting for camera feed…'
+                              : `Liveness challenges: ${livenessCompleted.length}/${livenessChallengeOrder.length || 2}`}
                     </p>
                     <p className="mt-1">{livenessMessage || 'Keep one face centered in the oval.'}</p>
                   </div>
@@ -2252,7 +2342,14 @@ export default function ArtisanRegistrationForm({
               type="button"
               className={compactVerification ? compactWidePrimaryButton : 'btn-primary py-3 font-bold'}
               disabled={faceResult === 'matching'}
-              onClick={() => { stopCamera(); setError(''); setStep('credentials'); }}
+              onClick={() => {
+                if (blockForMissingFields('Liveness & Face Verification', [
+                  ...(!selfie ? ['selfie photo'] : []),
+                ])) return;
+                stopCamera();
+                setError('');
+                setStep('credentials');
+              }}
             >
               Continue to Affiliation &amp; Craft →
             </button>
@@ -2476,7 +2573,7 @@ export default function ArtisanRegistrationForm({
             <WeaveDivider pattern="kalinga" className="!h-2" />
             <div className="px-5 py-5">
               <p id="artisan-account-notice-description" className="text-sm leading-relaxed text-stone-700">
-                Create your account first. You can complete artisan verification after signing in; artisan tools stay unavailable until your application is approved.
+                Create your account first. You can complete artisan verification after logging in; artisan tools stay unavailable until your application is approved.
               </p>
               <button
                 type="button"
