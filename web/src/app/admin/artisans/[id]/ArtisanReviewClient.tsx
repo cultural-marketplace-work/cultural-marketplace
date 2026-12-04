@@ -179,7 +179,7 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
 
   async function remove() {
     const confirmed = confirm(
-      `Delete ${artisan.name}'s verification application? Their artisan account will remain active, but submitted verification documents and application results will be removed. This cannot be undone.`,
+      `Delete ${artisan.name}'s verification application and all submitted verification data and evidence? Their artisan account will remain active, and they will be notified to submit verification again. This cannot be undone.`,
     );
     if (!confirmed) return;
 
@@ -191,15 +191,42 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'delete_application', id: artisan.id }),
       });
-      const data = await res.json() as { status?: string; message?: string; warning?: string };
+      const data = await res.json() as { status?: string; message?: string; warning?: string; notification?: boolean; audit?: boolean };
       if (!res.ok || data.status !== 'success') {
         throw new Error(data.message ?? 'Could not delete the verification application.');
       }
+      setForm((current) => ({
+        ...current,
+        craft_type: null,
+        business_name: null,
+        status: 'pending',
+        application_submitted: false,
+        id_number: null,
+        id_type: null,
+        dob: null,
+        id_expiry_date: null,
+        id_expiry_checked: false,
+        has_id_docs: false,
+        has_proof: false,
+        indigenous_affiliation: null,
+        face_matched: null,
+        face_confidence: null,
+        duplicate_face_match: null,
+        liveness_status: null,
+        liveness_challenges: [],
+        liveness_verified_at: null,
+        registration_notes: null,
+        verification_decision: 'manual_review',
+      }));
+      setZoom(null);
+      const warnings = [
+        data.warning,
+        data.notification === false ? 'The artisan could not be notified.' : null,
+        data.audit === false ? 'The admin activity log could not be saved.' : null,
+      ].filter((warning): warning is string => Boolean(warning));
       setMessage({
-        tone: data.warning ? 'error' : 'success',
-        text: data.warning
-          ? `Verification application deleted. ${data.warning}`
-          : 'Verification application deleted. The artisan account was preserved.',
+        tone: warnings.length > 0 ? 'error' : 'success',
+        text: `Verification data deleted. The artisan account remains active and can submit verification again.${warnings.length > 0 ? ` ${warnings.join(' ')}` : ' The artisan was notified.'}`,
       });
       router.refresh();
     } catch (error: unknown) {
@@ -213,38 +240,38 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
   }
 
   const statusTone = statusStyles[form.status] ?? statusStyles.pending;
-  const livenessLabel = artisan.liveness_status === 'passed'
+  const livenessLabel = form.liveness_status === 'passed'
     ? 'Browser challenges passed — review required'
     : 'Manual review';
-  const faceLabel = artisan.face_matched === true
-    ? `Match (${Math.round((artisan.face_confidence ?? 0) * 100)}%)`
-    : artisan.face_matched === false
+  const faceLabel = form.face_matched === true
+    ? `Match (${Math.round((form.face_confidence ?? 0) * 100)}%)`
+    : form.face_matched === false
       ? 'Below threshold'
       : 'Manual review';
-  const duplicateFaceLabel = artisan.duplicate_face_match === false
+  const duplicateFaceLabel = form.duplicate_face_match === false
     ? 'No match found'
-    : artisan.duplicate_face_match === true
+    : form.duplicate_face_match === true
       ? 'Possible duplicate'
       : 'Not checked';
-  const selfieStatus = !selfieSubmitted
+  const selfieStatus = !form.application_submitted || !selfieSubmitted
     ? 'No selfie verification recorded'
-    : artisan.face_matched === true
+    : form.face_matched === true
       ? 'Face matched the ID'
-      : artisan.face_matched === false
+      : form.face_matched === false
         ? 'Face did not match; review required'
-        : artisan.liveness_status === 'passed'
+        : form.liveness_status === 'passed'
           ? 'Liveness passed; face comparison unavailable'
           : 'Submitted; manual review required';
-  const challenges = artisan.liveness_challenges.map((challenge) => (
+  const challenges = form.liveness_challenges.map((challenge) => (
     challenge === 'blink_twice' ? 'Blink twice' : challenge === 'turn_both_sides' ? 'Turn both ways' : challenge
   )).join(', ');
   const reviewFields = [
-    { label: 'ID type', value: artisan.id_type ?? '—', icon: FileText },
+    { label: 'ID type', value: form.id_type ?? '—', icon: FileText },
     {
       label: 'ID expiry',
-      value: artisan.id_expiry_date
-        ? formatDateOnly(artisan.id_expiry_date)
-        : artisan.id_expiry_checked ? 'No expiry shown by OCR' : 'Manual review required',
+      value: form.id_expiry_date
+        ? formatDateOnly(form.id_expiry_date)
+        : form.id_expiry_checked ? 'No expiry shown by OCR' : 'Manual review required',
       icon: CalendarDays,
     },
     { label: 'ID number', value: form.id_number ?? '—', icon: BadgeCheck, mono: true },
@@ -252,10 +279,10 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
     { label: 'Face-to-ID', value: faceLabel, icon: BadgeCheck },
     { label: 'Duplicate face', value: duplicateFaceLabel, icon: ShieldAlert },
     { label: 'Challenges', value: challenges || '—', icon: ClipboardCheck },
-    ...(artisan.liveness_verified_at
-      ? [{ label: 'Liveness time', value: formatDateOnly(artisan.liveness_verified_at), icon: CalendarDays }]
+    ...(form.liveness_verified_at
+      ? [{ label: 'Liveness time', value: formatDateOnly(form.liveness_verified_at), icon: CalendarDays }]
       : []),
-    { label: 'Indigenous affiliation', value: artisan.indigenous_affiliation ?? '—', icon: UserRound },
+    { label: 'Indigenous affiliation', value: form.indigenous_affiliation ?? '—', icon: UserRound },
     { label: 'Date of birth', value: formatDateOnly(form.dob), icon: CalendarDays },
     { label: 'Products', value: String(productCount), icon: Package },
   ];
@@ -344,6 +371,7 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
         </section>
 
         <div className="space-y-5">
+          {form.application_submitted && (
           <section className="rounded-2xl border border-abaca-200/80 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-start gap-3">
@@ -356,14 +384,14 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
                 </div>
               </div>
               <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold ${
-                artisan.verification_decision === 'auto_approved'
+                form.verification_decision === 'auto_approved'
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                   : 'border-amber-200 bg-amber-50 text-amber-800'
               }`}>
-                {artisan.verification_decision === 'auto_approved'
+                {form.verification_decision === 'auto_approved'
                   ? <CheckCircle2 size={14} aria-hidden="true" />
                   : <CircleHelp size={14} aria-hidden="true" />}
-                {artisan.verification_decision === 'auto_approved' ? 'Automatically approved' : 'Manual review'}
+                {form.verification_decision === 'auto_approved' ? 'Automatically approved' : 'Manual review'}
               </span>
             </div>
             <p className="mt-4 rounded-xl bg-canvas px-3.5 py-3 text-sm leading-5 text-stone-600">{ruleSummary.text}</p>
@@ -384,6 +412,7 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
               })}
             </ul>
           </section>
+          )}
 
           <section className="rounded-2xl border border-abaca-200/80 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex items-start gap-3">
@@ -406,12 +435,15 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
                   <span className="text-[10px] text-stone-500">Image not displayed</span>
                 </div>
               </article>
-              {evidence.map((item) => (
+              {evidence.map((item) => {
+                const submitted = form.application_submitted && item.submitted;
+                const url = submitted ? item.url : null;
+                return (
                 <article key={item.key} className="overflow-hidden rounded-xl border border-abaca-200 bg-[#fffdf8]">
                   <div className="flex min-h-10 items-center border-b border-abaca-100 px-3 py-2">
                     <p className="line-clamp-2 text-xs font-semibold leading-4 text-stone-700">{item.label}</p>
                   </div>
-                  {item.url ? (
+                  {url ? (
                     <button
                       type="button"
                       onClick={() => setZoom(item)}
@@ -419,20 +451,20 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
                       className="group relative block w-full overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-crimson-700"
                     >
                       {item.mediaType?.startsWith('video/')
-                        ? <video src={item.url} className="h-28 w-full bg-charcoal-950 object-contain" muted playsInline />
-                        : <img src={item.url} alt={item.label} className="h-28 w-full object-cover transition duration-200 group-hover:scale-[1.03]" />}
+                        ? <video src={url} className="h-28 w-full bg-charcoal-950 object-contain" muted playsInline />
+                        : <img src={url} alt={item.label} className="h-28 w-full object-cover transition duration-200 group-hover:scale-[1.03]" />}
                       <span className="absolute inset-0 flex items-center justify-center bg-charcoal-950/0 text-white transition group-hover:bg-charcoal-950/30">
                         <Eye size={20} className="opacity-0 drop-shadow transition group-hover:opacity-100" aria-hidden="true" />
                       </span>
                     </button>
                   ) : (
                     <div className="flex h-28 flex-col items-center justify-center gap-1.5 px-2 text-center">
-                      {item.urlError ? (
+                      {submitted && item.urlError ? (
                         <>
                           <ImageOff size={20} className="text-amber-700" aria-hidden="true" />
                           <span className="text-[11px] font-medium text-amber-800">Preview unavailable</span>
                         </>
-                      ) : item.submitted ? (
+                      ) : submitted ? (
                         <>
                           <FileText size={20} className="text-stone-400" aria-hidden="true" />
                           <span className="text-[11px] text-stone-500">File could not be opened</span>
@@ -446,7 +478,8 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
                     </div>
                   )}
                 </article>
-              ))}
+                );
+              })}
             </div>
           </section>
 
@@ -473,14 +506,14 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
               ))}
             </dl>
 
-            {artisan.registration_notes && (
+            {form.registration_notes && (
               <div className="mx-4 mt-4 rounded-xl border border-abaca-200 bg-canvas p-3.5 sm:mx-5">
                 <p className="text-xs font-semibold text-stone-600">Registration notes</p>
-                <p className="mt-1 whitespace-pre-wrap text-sm leading-5 text-stone-700">{artisan.registration_notes}</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm leading-5 text-stone-700">{form.registration_notes}</p>
               </div>
             )}
 
-            {!artisan.application_submitted && (
+            {!form.application_submitted && (
               <div className="mx-4 mt-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm leading-5 text-amber-900 sm:mx-5">
                 <AlertCircle size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <p>This artisan has registered but has not submitted verification. Approval and rejection are unavailable until an application is submitted.</p>
@@ -488,7 +521,7 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
             )}
 
             <div className="flex flex-wrap gap-2 border-t border-stone-100 px-4 py-4 sm:px-5">
-              {artisan.application_submitted && form.status !== 'approved' && (
+              {form.application_submitted && form.status !== 'approved' && (
                 <button
                   type="button"
                   className={`${actionBaseClass} bg-emerald-700 text-white hover:bg-emerald-800 focus-visible:outline-emerald-700`}
@@ -499,7 +532,7 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
                   Approve
                 </button>
               )}
-              {artisan.application_submitted && form.status !== 'suspended' && (
+              {form.application_submitted && form.status !== 'suspended' && (
                 <button
                   type="button"
                   className={`${actionBaseClass} border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 focus-visible:outline-stone-700`}
@@ -509,7 +542,7 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
                   Suspend
                 </button>
               )}
-              {artisan.application_submitted && form.status !== 'rejected' && (
+              {form.application_submitted && form.status !== 'rejected' && (
                 <button
                   type="button"
                   className={`${actionBaseClass} border border-crimson-200 bg-white text-crimson-700 hover:bg-crimson-50 focus-visible:outline-crimson-700`}
@@ -519,7 +552,7 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
                   Reject
                 </button>
               )}
-              <button
+              {form.application_submitted && <button
                 type="button"
                 className={`${actionBaseClass} border border-red-200 bg-white text-red-700 hover:bg-red-50 focus-visible:outline-red-700`}
                 disabled={busy}
@@ -527,7 +560,7 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
               >
                 <Trash2 size={15} aria-hidden="true" />
                 Delete verification
-              </button>
+              </button>}
             </div>
           </section>
         </div>

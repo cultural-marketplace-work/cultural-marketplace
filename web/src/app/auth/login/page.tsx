@@ -57,7 +57,7 @@ export default async function LoginPage() {
 
             <p className="mx-auto mt-2 max-w-md text-[10px] leading-[1.4] text-stone-500">
               Explore authentic Indigenous crafts, learn about their cultural
-              stories, and connect with local artisans. Sign in to access your
+              stories, and connect with local artisans. Log in to access your
               account and enjoy all the features of our marketplace.
             </p>
           </div>

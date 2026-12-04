@@ -19,7 +19,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ status: 'error', message: 'Enter a valid email address to resend the verification code.' }, { status: 400 });
       }
       if (await isEmailRegistered(email)) {
-        return NextResponse.json({ status: 'error', message: 'This email already has a Cultural Marketplace account. Please sign in.' }, { status: 409 });
+        return NextResponse.json({ status: 'error', message: 'This email already has a Cultural Marketplace account. Please log in.' }, { status: 409 });
       }
       const pending = await takePendingRegistration(email);
       if (!pending) {
@@ -45,7 +45,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ status: 'error', message: 'Choose a supported language.' }, { status: 400 });
     }
     if (await isEmailRegistered(email)) {
-      return NextResponse.json({ status: 'error', message: 'This email already has a Cultural Marketplace account, so we did not send a code. Sign in or use a different email address.' }, { status: 409 });
+      return NextResponse.json({ status: 'error', message: 'This email already has a Cultural Marketplace account, so we did not send a code. Log in or use a different email address.' }, { status: 409 });
     }
     if (password.length < 8 || password !== body.password_confirmation) {
       return NextResponse.json({ status: 'error', message: 'Use a password of at least 8 characters and make sure both password fields match.' }, { status: 400 });

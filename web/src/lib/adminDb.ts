@@ -425,29 +425,44 @@ export async function getArtisanFull(id: number): Promise<(Artisan & { id_number
 }
 
 
-export async function listAllArtisansAdmin(): Promise<Artisan[]> {
+type AdminArtisanDirectoryRow = Pick<
+  Artisan,
+  'id' | 'name' | 'email' | 'craft_type' | 'location' | 'verification_status' | 'application_submitted'
+>;
+
+export async function listAllArtisansAdmin(): Promise<AdminArtisanDirectoryRow[]> {
   syncFromCore();
 
   if (usingPg) {
     const rows = await sql`
-      select *
+      select id, name, email, craft_type, location, verification_status, application_submitted
       from artisans
       where account_deleted_at is null
       order by created_at desc
     `;
 
-    return (
-      rows as unknown as Record<string, unknown>[]
-    ).map((r) => ({
-      ...r,
+    return (rows as unknown as Record<string, unknown>[]).map((r) => ({
       id: Number(r.id),
-      created_at: tsString(r.created_at),
-    })) as unknown as Artisan[];
+      name: String(r.name ?? ''),
+      email: String(r.email ?? ''),
+      craft_type: typeof r.craft_type === 'string' ? r.craft_type : null,
+      location: typeof r.location === 'string' ? r.location : null,
+      verification_status: String(r.verification_status ?? 'pending') as Artisan['verification_status'],
+      application_submitted: r.application_submitted !== false,
+    }));
   }
 
-  return store().artisans.filter(
-    (artisan) => !artisan.account_deleted_at
-  );
+  return store().artisans
+    .filter((artisan) => !artisan.account_deleted_at)
+    .map((artisan) => ({
+      id: artisan.id,
+      name: artisan.name,
+      email: artisan.email,
+      craft_type: artisan.craft_type,
+      location: artisan.location,
+      verification_status: artisan.verification_status,
+      application_submitted: artisan.application_submitted,
+    }));
 }
 
 
@@ -500,6 +515,8 @@ export async function deleteArtisanApplication(id: number): Promise<DeleteApplic
       await tx`delete from pending_registrations where lower(email) = ${email.toLowerCase()}`;
       await tx`
         update artisans set
+          craft_type = null,
+          business_name = null,
           id_type = null,
           id_number = null,
           dob = null,
@@ -513,6 +530,9 @@ export async function deleteArtisanApplication(id: number): Promise<DeleteApplic
           product_sample_1_path = null,
           product_sample_2_path = null,
           selfie_path = null,
+          face_matched = null,
+          face_confidence = null,
+          registration_notes = null,
           verification_status = 'pending',
           application_submitted = false
         where id = ${id}`;
@@ -537,6 +557,8 @@ export async function deleteArtisanApplication(id: number): Promise<DeleteApplic
     ...collectStoredPaths(artisan.selfie_path),
   ];
   Object.assign(artisan, {
+    craft_type: null,
+    business_name: null,
     id_type: null,
     id_number: null,
     dob: null,
@@ -561,6 +583,7 @@ export async function deleteArtisanApplication(id: number): Promise<DeleteApplic
     application_submitted: false,
     verification_criteria: [],
     verification_decision: 'manual_review',
+    proof_of_craft_media_type: null,
   });
   const warning = await cleanupStoredFiles(mediaPaths);
   invalidate('artisans*');

@@ -784,7 +784,7 @@ export default function ProductDetailClient({
 
         {!loggedIn && (
           <p className="text-xs leading-5 text-charcoal-500">
-            You’ll be asked to sign in or create a customer account when booking.
+            You’ll be asked to log in or create a customer account when booking.
           </p>
         )}
       </div>
