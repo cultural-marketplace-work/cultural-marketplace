@@ -5,7 +5,7 @@ import { addToCart, getProduct, getCart } from '@/lib/db';
 export async function GET() {
   const session = await getSession();
   if (!session || session.role !== 'customer') {
-    return NextResponse.json({ status: 'error', message: 'Please sign in as a customer.' }, { status: 401 });
+    return NextResponse.json({ status: 'error', message: 'Please log in as a customer.' }, { status: 401 });
   }
   const cart = await getCart(session.id);
   return NextResponse.json({ status: 'success', cart });
@@ -14,7 +14,7 @@ export async function GET() {
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session || session.role !== 'customer') {
-    return NextResponse.json({ status: 'error', message: 'Please sign in as a customer to add items to your cart.' }, { status: 401 });
+    return NextResponse.json({ status: 'error', message: 'Please log in as a customer to add items to your cart.' }, { status: 401 });
   }
   try {
     const body = (await req.json()) as {

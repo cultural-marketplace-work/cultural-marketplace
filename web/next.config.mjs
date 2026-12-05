@@ -13,8 +13,6 @@ const humanWasmEntry = path.join(
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  outputFileTracingRoot: projectDirectory,
-
   images: { remotePatterns: [{ protocol: 'https', hostname: '**' }] },
   // nsfwjs/tfjs use dynamic requires internally that webpack can't statically
   // analyse — load them from node_modules at runtime instead of bundling.
@@ -26,7 +24,11 @@ const nextConfig = {
     'sharp',
     '@xenova/transformers',
   ],
-    outputFileTracingRoot: path.join(projectDirectory, '..'),
+  outputFileTracingRoot: path.join(projectDirectory, '..'),
+  outputFileTracingIncludes: {
+    '/api/auth/face-preview': ['./node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm'],
+    '/api/auth/register-artisan/captures': ['./node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm'],
+  },
 
   turbopack: {
     root: path.join(projectDirectory, '..'),

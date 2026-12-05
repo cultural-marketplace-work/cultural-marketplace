@@ -13,7 +13,7 @@ import {
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session || session.role !== 'customer') {
-    return NextResponse.json({ status: 'error', message: 'Please sign in as a customer.' }, { status: 401 });
+    return NextResponse.json({ status: 'error', message: 'Please log in as a customer.' }, { status: 401 });
   }
   try {
     const body = (await req.json()) as {

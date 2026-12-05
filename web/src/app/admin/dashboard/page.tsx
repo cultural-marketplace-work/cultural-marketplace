@@ -334,8 +334,8 @@ async function RecentOrdersPanel() {
         <p className="py-6 text-center text-sm text-stone-400">No orders yet.</p>
       ) : (
         <div className="divide-y divide-stone-100">
-          {recent.map((o) => (
-            <div key={o.id} className="flex flex-col gap-1 py-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          {recent.map((o, index) => (
+            <div key={o.id ?? `recent-order-${index}`} className="flex flex-col gap-1 py-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3">
   <div className="min-w-0">
     <span className="font-semibold text-stone-700">#{o.id}</span>
     <span className="ml-2 break-words text-xs text-stone-400">

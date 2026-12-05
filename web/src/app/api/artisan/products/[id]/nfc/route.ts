@@ -14,7 +14,7 @@ import { logActivity } from '@/lib/db';
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getVerifiedArtisanSession();
   if (!session || session.role !== 'artisan') {
-    return NextResponse.json({ status: 'error', message: 'Please sign in as an artisan.' }, { status: 401 });
+    return NextResponse.json({ status: 'error', message: 'Please log in as an artisan.' }, { status: 401 });
   }
   const { id } = await params;
   const productId = Number(id);

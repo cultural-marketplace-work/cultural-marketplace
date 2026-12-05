@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     }
     if (await isEmailRegistered(email)) {
       await deletePendingRegistration(email);
-      return NextResponse.json({ status: 'error', message: 'This email already has a Cultural Marketplace account. Please sign in instead.' }, { status: 409 });
+      return NextResponse.json({ status: 'error', message: 'This email already has a Cultural Marketplace account. Please log in instead.' }, { status: 409 });
     }
 
     const id = await createUnverifiedArtisan({
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
   } catch (error) {
     console.error('Artisan email verification failed:', error);
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
-      return NextResponse.json({ status: 'error', message: 'This email is already registered. Please sign in instead.' }, { status: 409 });
+      return NextResponse.json({ status: 'error', message: 'This email is already registered. Please log in instead.' }, { status: 409 });
     }
     return NextResponse.json({ status: 'error', message: 'Verification failed. Please try again.' }, { status: 500 });
   }

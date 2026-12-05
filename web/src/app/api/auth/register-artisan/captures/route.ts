@@ -166,7 +166,7 @@ export async function POST(req: Request) {
     }
     const session = await getSession();
     if (!session || session.role !== 'artisan' || session.email.toLowerCase() !== (d.email ?? '').toLowerCase()) {
-      return NextResponse.json({ status: 'error', message: 'Sign in to the artisan account that started this verification.' }, { status: 401 });
+      return NextResponse.json({ status: 'error', message: 'Log in to the artisan account that started this verification.' }, { status: 401 });
     }
     const existingArtisan = await getArtisanByEmail(session.email);
     if (!existingArtisan || existingArtisan.id !== session.id) {

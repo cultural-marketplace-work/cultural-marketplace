@@ -165,7 +165,7 @@ export default function MobileMenu({
                     className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-abaca-300 bg-white px-4 py-2.5 text-sm font-semibold text-charcoal-900 hover:bg-ochre-50 transition"
                     onClick={() => setOpen(false)}
                   >
-                    Sign in
+                    Log In
                   </Link>
                   <Link
                     href="/auth/register"

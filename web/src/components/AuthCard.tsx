@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 /**
  * Card used by the forgot-password / reset-password pages:
- * logo + brand name, title, description, content, and a "Back to Sign in" link.
+ * logo + brand name, title, description, content, and a "Back to Log In" link.
  */
 export default function AuthCard({
   title,
@@ -45,7 +45,7 @@ export default function AuthCard({
           href="/auth/login"
           className="text-xs font-semibold text-stone-500 transition hover:text-charcoal-900 sm:text-sm"
         >
-          ← Back to Sign in
+          ← Back to Log In
         </Link>
       </div>
     </div>
