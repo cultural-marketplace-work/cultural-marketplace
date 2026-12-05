@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     const address = (body.location ?? '').trim();
     const session = await getSession();
     if (!session || session.role !== 'artisan' || session.email.toLowerCase() !== email.toLowerCase()) {
-      return NextResponse.json({ status: 'error', message: 'Sign in to your artisan account before submitting verification.' }, { status: 401 });
+      return NextResponse.json({ status: 'error', message: 'Log in to your artisan account before submitting verification.' }, { status: 401 });
     }
     const user = await getArtisan(session.id);
     const artisan = await getArtisanByEmail(session.email);

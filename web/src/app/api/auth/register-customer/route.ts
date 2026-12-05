@@ -21,7 +21,7 @@ export async function POST(req: Request) {
 
     if (body.resend) {
       if (await isEmailRegistered(email)) {
-        return NextResponse.json({ status: 'error', message: 'This email is already registered. Please sign in instead.' }, { status: 409 });
+        return NextResponse.json({ status: 'error', message: 'This email is already registered. Please log in instead.' }, { status: 409 });
       }
       const pending = await takePendingRegistration(email);
       if (!pending) {

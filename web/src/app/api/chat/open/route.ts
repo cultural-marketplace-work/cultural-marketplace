@@ -5,7 +5,7 @@ import { openConversation, getProduct } from '@/lib/db';
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session || session.role !== 'customer') {
-    return NextResponse.json({ status: 'error', message: 'Please sign in as a customer to chat with artisans.' }, { status: 401 });
+    return NextResponse.json({ status: 'error', message: 'Please log in as a customer to chat with artisans.' }, { status: 401 });
   }
   const { product_id } = (await req.json()) as { product_id?: number };
   const product = await getProduct(Number(product_id));

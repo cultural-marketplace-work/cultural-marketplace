@@ -27,6 +27,7 @@ const files = [
   '../supabase/migrations/0020_chat_message_products.sql',
   '../supabase/migrations/0021_chat_message_replies.sql',
   '../supabase/migrations/0022_tutorial_details.sql',
+  '../supabase/migrations/0023_admin_artisan_directory_index.sql',
 ];
 
 let failed = false;

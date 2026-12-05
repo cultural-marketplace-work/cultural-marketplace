@@ -1,3 +1,4 @@
+import path from 'node:path';
 import sharp from 'sharp';
 import { Human as HumanLibrary } from '../../node_modules/@vladmandic/human/dist/human.node-wasm.js';
 import type { Config as HumanConfig } from '@vladmandic/human';
@@ -37,9 +38,16 @@ export function faceAssetsBaseUrl(requestUrl: string): string {
 
 function createHuman(assetBaseUrl: string): HumanInstance {
   const baseUrl = assetBaseUrl.endsWith('/') ? assetBaseUrl : `${assetBaseUrl}/`;
+  const wasmPath = path.join(
+    process.cwd(),
+    'node_modules',
+    '@tensorflow',
+    'tfjs-backend-wasm',
+    'dist',
+  ) + path.sep;
   const config: Partial<HumanConfig> = {
     backend: 'wasm',
-    wasmPath: new URL('tfjs/', baseUrl).href,
+    wasmPath,
     modelBasePath: new URL('human/', baseUrl).href,
     cacheModels: false,
     debug: false,
@@ -67,7 +75,6 @@ async function getHuman(assetBaseUrl: string): Promise<HumanInstance> {
     humanAssetBaseUrl = assetBaseUrl;
     humanPromise = (async () => {
       const human = createHuman(assetBaseUrl);
-      await human.tf.ready();
       await human.load();
       const stats = human.models.stats();
       if (stats.numLoadedModels !== stats.numDefinedModels) {

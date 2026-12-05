@@ -204,7 +204,7 @@ By creating an account or using the Cultural Marketplace, you agree to these Ter
 The platform facilitates interactions between customers and artisans. Artisan approval on the platform is not government recognition or certification, and product registration or an NFC record does not by itself guarantee authenticity, cultural origin, or quality.
 
 ## 2. Accounts and Account Security
-Provide accurate information when creating and maintaining your account, and keep your sign-in credentials confidential. You are responsible for activity carried out through your account. Contact the Cultural Marketplace Administration if you believe your account has been accessed without permission.
+Provide accurate information when creating and maintaining your account, and keep your login credentials confidential. You are responsible for activity carried out through your account. Contact the Cultural Marketplace Administration if you believe your account has been accessed without permission.
 
 Use the platform lawfully and do not interfere with its security, availability, or other users’ access.
 

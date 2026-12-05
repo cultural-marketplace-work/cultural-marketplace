@@ -48,13 +48,13 @@ export default function ResetPasswordForm({ token }: { token: string }) {
     return (
       <div className="space-y-4">
         <p className="rounded-lg border border-ochre-200 bg-ochre-50 px-3 py-3 text-sm font-medium leading-relaxed text-charcoal-900">
-          Your password has been updated. You can now sign in with your new password.
+          Your password has been updated. You can now log in with your new password.
         </p>
         <Link
           href="/auth/login"
           className="btn-primary flex min-h-[48px] w-full items-center justify-center font-bold"
         >
-          Go to Sign in
+          Go to Log In
         </Link>
       </div>
     );
