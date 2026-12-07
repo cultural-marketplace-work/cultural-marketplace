@@ -380,7 +380,7 @@ export async function toggleCustomerStatus(id: number): Promise<void> {
 // ---------------------------------------------------------------------------
 // Artisans (admin deep review)
 // ---------------------------------------------------------------------------
-export async function getArtisanFull(id: number): Promise<(Artisan & { id_number?: string | null; dob?: string | null; id_expiry_date?: string | null; id_expiry_checked?: boolean | null; id_document_path?: string | null; id_document_back_path?: string | null; proof_of_craft_path?: string | null }) | null> {
+export async function getArtisanFull(id: number): Promise<(Artisan & { id_number?: string | null; dob?: string | null; id_expiry_date?: string | null; id_expiry_checked?: boolean | null; id_document_path?: string | null; id_document_back_path?: string | null }) | null> {
   syncFromCore();
   if (usingPg) {
     const rows = await sql`
@@ -393,8 +393,7 @@ export async function getArtisanFull(id: number): Promise<(Artisan & { id_number
         r.liveness_verified_at,
         r.registration_notes as verification_registration_notes,
         r.verification_criteria,
-        r.verification_decision,
-        r.proof_of_craft_media_type
+        r.verification_decision
       from artisans a
       left join artisan_verification_results r on r.artisan_id = a.id
       where a.id = ${id} and a.account_deleted_at is null
@@ -403,6 +402,7 @@ export async function getArtisanFull(id: number): Promise<(Artisan & { id_number
     const row = rows[0] as unknown as Record<string, unknown>;
     return {
       ...row,
+      id: Number(row.id),
       dob: row.dob == null ? null : tsString(row.dob)?.slice(0, 10) ?? null,
       id_expiry_date: row.id_expiry_date == null ? null : tsString(row.id_expiry_date)?.slice(0, 10) ?? null,
       id_expiry_checked: row.id_expiry_checked === true,
@@ -417,7 +417,6 @@ export async function getArtisanFull(id: number): Promise<(Artisan & { id_number
         ? parseJsonish<RuleResult[]>(row.verification_criteria) ?? []
         : [],
       verification_decision: row.verification_decision === 'auto_approved' ? 'auto_approved' : 'manual_review',
-      proof_of_craft_media_type: typeof row.proof_of_craft_media_type === 'string' ? row.proof_of_craft_media_type : null,
     } as Artisan & Record<string, unknown>;
   }
   const a = store().artisans.find((x) => x.id === id && !x.account_deleted_at);
@@ -503,9 +502,9 @@ export async function deleteArtisanApplication(id: number): Promise<DeleteApplic
         ...collectStoredPaths(artisan.id_document_path),
         ...collectStoredPaths(artisan.id_document_back_path),
         ...collectStoredPaths(artisan.affiliation_document_path),
-        ...collectStoredPaths(artisan.proof_of_craft_path),
         ...collectStoredPaths(artisan.product_sample_1_path),
         ...collectStoredPaths(artisan.product_sample_2_path),
+        ...collectStoredPaths(artisan.product_sample_paths),
         ...collectStoredPaths(artisan.selfie_path),
       ];
 
@@ -526,9 +525,9 @@ export async function deleteArtisanApplication(id: number): Promise<DeleteApplic
           affiliation_document_path = null,
           id_document_path = null,
           id_document_back_path = null,
-          proof_of_craft_path = null,
           product_sample_1_path = null,
           product_sample_2_path = null,
+          product_sample_paths = '[]'::jsonb,
           selfie_path = null,
           face_matched = null,
           face_confidence = null,
@@ -551,9 +550,9 @@ export async function deleteArtisanApplication(id: number): Promise<DeleteApplic
     ...collectStoredPaths(artisan.id_document_path),
     ...collectStoredPaths(artisan.id_document_back_path),
     ...collectStoredPaths(artisan.affiliation_document_path),
-    ...collectStoredPaths(artisan.proof_of_craft_path),
     ...collectStoredPaths(artisan.product_sample_1_path),
     ...collectStoredPaths(artisan.product_sample_2_path),
+    ...collectStoredPaths(artisan.product_sample_paths),
     ...collectStoredPaths(artisan.selfie_path),
   ];
   Object.assign(artisan, {
@@ -568,9 +567,9 @@ export async function deleteArtisanApplication(id: number): Promise<DeleteApplic
     affiliation_document_path: null,
     id_document_path: null,
     id_document_back_path: null,
-    proof_of_craft_path: null,
     product_sample_1_path: null,
     product_sample_2_path: null,
+    product_sample_paths: [],
     selfie_path: null,
     face_matched: null,
     face_confidence: null,
@@ -583,7 +582,6 @@ export async function deleteArtisanApplication(id: number): Promise<DeleteApplic
     application_submitted: false,
     verification_criteria: [],
     verification_decision: 'manual_review',
-    proof_of_craft_media_type: null,
   });
   const warning = await cleanupStoredFiles(mediaPaths);
   invalidate('artisans*');
@@ -606,9 +604,9 @@ export async function deleteArtisan(id: number): Promise<DeleteAccountResult> {
         ...collectStoredPaths(artisan.selfie_path),
         ...collectStoredPaths(artisan.id_document_path),
         ...collectStoredPaths(artisan.id_document_back_path),
-        ...collectStoredPaths(artisan.proof_of_craft_path),
         ...collectStoredPaths(artisan.product_sample_1_path),
         ...collectStoredPaths(artisan.product_sample_2_path),
+        ...collectStoredPaths(artisan.product_sample_paths),
         ...collectStoredPaths(artisan.affiliation_document_path),
       );
 
@@ -722,9 +720,9 @@ export async function deleteArtisan(id: number): Promise<DeleteAccountResult> {
             id_document_path = null,
             id_document_back_path = null,
             id_number = null,
-            proof_of_craft_path = null,
             product_sample_1_path = null,
             product_sample_2_path = null,
+            product_sample_paths = '[]'::jsonb,
             selfie_path = null,
             affiliation_document_path = null,
             verification_status = 'suspended',
@@ -757,9 +755,9 @@ export async function deleteArtisan(id: number): Promise<DeleteAccountResult> {
     ...collectStoredPaths(artisan.selfie_path),
     ...collectStoredPaths(artisan.id_document_path),
     ...collectStoredPaths(artisan.id_document_back_path),
-    ...collectStoredPaths(artisan.proof_of_craft_path),
     ...collectStoredPaths(artisan.product_sample_1_path),
     ...collectStoredPaths(artisan.product_sample_2_path),
+    ...collectStoredPaths(artisan.product_sample_paths),
     ...collectStoredPaths(artisan.affiliation_document_path),
   );
   const replacementEmail = deletedEmail('artisan', id);
@@ -778,9 +776,9 @@ export async function deleteArtisan(id: number): Promise<DeleteAccountResult> {
     id_number: null,
     id_document_path: null,
     id_document_back_path: null,
-    proof_of_craft_path: null,
     product_sample_1_path: null,
     product_sample_2_path: null,
+    product_sample_paths: [],
     selfie_path: null,
     affiliation_document_path: null,
     verification_status: 'suspended',

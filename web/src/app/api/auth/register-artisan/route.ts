@@ -16,6 +16,7 @@ const FIELDS = [
   'indigenous_affiliation',
   'id_number',
   'dob',
+  'id_expiry_date',
   'liveness_challenge_order',
 ] as const;
 
@@ -46,8 +47,8 @@ export async function POST(req: Request) {
         message: 'Your verification application has already been submitted. Please wait for an administrator to reset it before submitting again.',
       }, { status: 409 });
     }
-    if (!name || name !== user.name) {
-      return NextResponse.json({ status: 'error', message: 'Your account name could not be verified.' }, { status: 400 });
+    if (!name || name.length > 100) {
+      return NextResponse.json({ status: 'error', message: 'Enter the full name shown on your ID using no more than 100 characters.' }, { status: 400 });
     }
     if (!idType || !idNumber || !dateOfBirth || !address || !phone) {
       return NextResponse.json({
@@ -87,7 +88,7 @@ export async function POST(req: Request) {
     for (const f of FIELDS) {
       if (typeof body[f] === 'string') data[f] = body[f];
     }
-    data.name = user.name;
+    data.name = name;
     data.email = user.email;
     data.phone = user.phone ?? '';
     data.id_type = idType;

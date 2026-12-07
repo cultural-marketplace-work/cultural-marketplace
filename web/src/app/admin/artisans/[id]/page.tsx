@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { getArtisanFull, listArtisanProducts } from '@/lib/db';
 import { getVerificationDocUrl } from '@/lib/storage';
-import { evaluateVerificationRules, rulesSummary } from '@/lib/verificationRules';
+import { evaluateVerificationRules, rulesSummary, VERIFICATION_CRITERIA_COUNT } from '@/lib/verificationRules';
 import ArtisanReviewClient from './ArtisanReviewClient';
 
 export const dynamic = 'force-dynamic';
@@ -14,26 +14,31 @@ export default async function AdminArtisanReviewPage({ params }: { params: Promi
   if (!artisan) notFound();
   const products = await listArtisanProducts(artisan.id);
 
-  const rules = artisan.verification_criteria?.length === 14
-    ? artisan.verification_criteria
-    : evaluateVerificationRules({
-      idType: artisan.id_type,
-      detectedIdType: null,
-      idDocumentsReadable: null,
-      duplicateId: null,
-      livenessPassed: artisan.liveness_status === 'passed' ? true :
-        artisan.liveness_status === 'manual_review' ? false : null,
-      faceMatched: artisan.face_matched,
-      duplicateFaceMatch: artisan.duplicate_face_match,
-      dob: artisan.dob,
-      dobFromOcr: false,
-      idAddress: null,
-      proofOfCraftStatus: 'review',
-      productSamplesStatus: 'fail',
-      craftType: artisan.craft_type,
-      businessName: artisan.business_name,
-      indigenousAffiliation: artisan.indigenous_affiliation,
-    });
+  const savedRules = artisan.verification_criteria ?? [];
+  const savedRulesWithoutCraftEvidence = savedRules
+    .filter((rule) => rule.label !== 'Craft Production Evidence')
+    .map((rule, index) => ({ ...rule, id: String(index + 1) }));
+  const rules = savedRules.length === VERIFICATION_CRITERIA_COUNT
+    ? savedRules
+    : savedRulesWithoutCraftEvidence.length === VERIFICATION_CRITERIA_COUNT
+      ? savedRulesWithoutCraftEvidence
+      : evaluateVerificationRules({
+          idType: artisan.id_type,
+          detectedIdType: null,
+          idDocumentsReadable: null,
+          duplicateId: null,
+          livenessPassed: artisan.liveness_status === 'passed' ? true :
+            artisan.liveness_status === 'manual_review' ? false : null,
+          faceMatched: artisan.face_matched,
+          duplicateFaceMatch: artisan.duplicate_face_match,
+          dob: artisan.dob,
+          dobFromOcr: false,
+          idAddress: null,
+          productSamplesStatus: 'fail',
+          craftType: artisan.craft_type,
+          businessName: artisan.business_name,
+          indigenousAffiliation: artisan.indigenous_affiliation,
+        });
   const summary = rulesSummary(rules);
   const selfieSubmitted = Boolean(
     artisan.selfie_path ||
@@ -41,15 +46,26 @@ export default async function AdminArtisanReviewPage({ params }: { params: Promi
     artisan.liveness_status ||
     artisan.liveness_challenges?.length,
   );
+  const productSamplePaths = [
+    ...(Array.isArray(artisan.product_sample_paths)
+      ? artisan.product_sample_paths.filter((path): path is string => typeof path === 'string' && Boolean(path))
+      : []),
+    artisan.product_sample_1_path,
+    artisan.product_sample_2_path,
+  ].filter((path, index, paths): path is string =>
+    typeof path === 'string' && Boolean(path) && paths.indexOf(path) === index,
+  );
 
   // Signed URLs (5 min) for every submitted evidence image.
   const evidenceSources = [
     { key: 'id_front', label: 'ID front', path: artisan.id_document_path },
     { key: 'id_back', label: 'ID back', path: artisan.id_document_back_path },
     { key: 'affiliation', label: 'Affiliation evidence', path: artisan.affiliation_document_path },
-    { key: 'proof', label: 'Proof of craft', path: artisan.proof_of_craft_path, mediaType: artisan.proof_of_craft_media_type },
-    { key: 'sample1', label: 'Product sample 1', path: artisan.product_sample_1_path },
-    { key: 'sample2', label: 'Product sample 2', path: artisan.product_sample_2_path },
+    ...productSamplePaths.map((path, index) => ({
+      key: `sample-${index + 1}`,
+      label: `Product sample ${index + 1}`,
+      path,
+    })),
   ];
   const evidence = await Promise.all(
     evidenceSources.map(async (e) => {
@@ -95,6 +111,7 @@ export default async function AdminArtisanReviewPage({ params }: { params: Promi
         </div>
       </header>
       <ArtisanReviewClient
+        key={artisan.id}
         artisan={{
           id: artisan.id, name: artisan.name, email: artisan.email, phone: artisan.phone,
           location: artisan.location, craft_type: artisan.craft_type, business_name: artisan.business_name,
@@ -110,7 +127,7 @@ export default async function AdminArtisanReviewPage({ params }: { params: Promi
           registration_notes: artisan.registration_notes ?? null,
           verification_decision: artisan.verification_decision ?? 'manual_review',
           indigenous_affiliation: artisan.indigenous_affiliation ?? null,
-          has_id_docs: Boolean(artisan.id_document_path), has_proof: Boolean(artisan.proof_of_craft_path),
+          has_id_docs: Boolean(artisan.id_document_path),
         }}
         productCount={products.length}
         rules={rules}

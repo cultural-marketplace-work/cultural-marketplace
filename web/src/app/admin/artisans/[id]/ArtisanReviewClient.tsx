@@ -31,7 +31,6 @@ interface EvidenceItem {
   submitted: boolean;
   url: string | null;
   urlError?: boolean;
-  mediaType?: string | null;
 }
 
 interface Props {
@@ -39,7 +38,7 @@ interface Props {
     id: number; name: string; email: string; phone: string | null; location: string | null;
     craft_type: string | null; business_name: string | null; bio: string | null; status: string; application_submitted: boolean;
     id_number: string | null; id_type: string | null; dob: string | null; id_expiry_date: string | null; id_expiry_checked: boolean;
-    has_id_docs: boolean; has_proof: boolean;
+    has_id_docs: boolean;
     indigenous_affiliation: string | null;
     face_matched: boolean | null; face_confidence: number | null; duplicate_face_match: boolean | null;
     liveness_status: 'passed' | 'manual_review' | null; liveness_challenges: string[]; liveness_verified_at: string | null;
@@ -102,6 +101,11 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [zoom, setZoom] = useState<EvidenceItem | null>(null);
+
+  useEffect(() => {
+    setForm(artisan);
+    setZoom(null);
+  }, [artisan]);
 
   useEffect(() => {
     if (!zoom) return;
@@ -207,7 +211,6 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
         id_expiry_date: null,
         id_expiry_checked: false,
         has_id_docs: false,
-        has_proof: false,
         indigenous_affiliation: null,
         face_matched: null,
         face_confidence: null,
@@ -450,9 +453,7 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
                       aria-label={`Open ${item.label} preview`}
                       className="group relative block w-full overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-crimson-700"
                     >
-                      {item.mediaType?.startsWith('video/')
-                        ? <video src={url} className="h-28 w-full bg-charcoal-950 object-contain" muted playsInline />
-                        : <img src={url} alt={item.label} className="h-28 w-full object-cover transition duration-200 group-hover:scale-[1.03]" />}
+                      <img src={url} alt={item.label} className="h-28 w-full object-cover transition duration-200 group-hover:scale-[1.03]" />
                       <span className="absolute inset-0 flex items-center justify-center bg-charcoal-950/0 text-white transition group-hover:bg-charcoal-950/30">
                         <Eye size={20} className="opacity-0 drop-shadow transition group-hover:opacity-100" aria-hidden="true" />
                       </span>
@@ -589,9 +590,7 @@ export default function ArtisanReviewClient({ artisan, productCount, rules, rule
                 <X size={20} aria-hidden="true" />
               </button>
             </div>
-            {zoom.mediaType?.startsWith('video/')
-              ? <video src={zoom.url ?? ''} className="mx-auto max-h-[72vh] max-w-full rounded-xl bg-charcoal-950" controls playsInline />
-              : <img src={zoom.url ?? ''} alt={zoom.label} className="mx-auto max-h-[72vh] rounded-xl object-contain" />}
+            <img src={zoom.url ?? ''} alt={zoom.label} className="mx-auto max-h-[72vh] rounded-xl object-contain" />
           </section>
         </div>
       )}

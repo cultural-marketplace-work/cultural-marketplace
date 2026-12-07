@@ -28,6 +28,8 @@ const files = [
   '../supabase/migrations/0021_chat_message_replies.sql',
   '../supabase/migrations/0022_tutorial_details.sql',
   '../supabase/migrations/0023_admin_artisan_directory_index.sql',
+  '../supabase/migrations/0024_artisan_product_sample_paths.sql',
+  '../supabase/migrations/0025_remove_proof_of_craft.sql',
 ];
 
 let failed = false;

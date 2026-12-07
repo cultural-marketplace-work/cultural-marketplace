@@ -118,6 +118,7 @@ export default function ArtisanRegistrationForm({
     indigenous_affiliation: '',
     id_number: '',
     dob: '',
+    id_expiry_date: '',
   });
   const t = (sourceText: string) => form.preferred_language === 'ceb'
     ? messages[sourceText] ?? sourceText
@@ -153,18 +154,14 @@ export default function ArtisanRegistrationForm({
   const [idFront, setIdFront] = useState<File | null>(null);
   const [idBack, setIdBack] = useState<File | null>(null);
   const [selfie, setSelfie] = useState<File | null>(null);
-  const [proofCraft, setProofCraft] = useState<File | null>(null);
   const [affiliationProof, setAffiliationProof] = useState<File | null>(null);
-  const [sample1, setSample1] = useState<File | null>(null);
-  const [sample2, setSample2] = useState<File | null>(null);
+  const [productSamples, setProductSamples] = useState<File[]>([]);
 
   // Previews (Data URLs, safe across page reloads)
   const [idFrontPreview, setIdFrontPreview] = useState<string>('');
   const [idBackPreview, setIdBackPreview] = useState<string>('');
-  const [proofPreview, setProofPreview] = useState<string>('');
   const [affiliationProofPreview, setAffiliationProofPreview] = useState<string>('');
-  const [s1Preview, setS1Preview] = useState<string>('');
-  const [s2Preview, setS2Preview] = useState<string>('');
+  const [productSamplePreviews, setProductSamplePreviews] = useState<string[]>([]);
 
   const [faceResult, setFaceResult] = useState<'idle' | 'matching' | 'match' | 'mismatch' | 'no_face' | 'manual_review'>('idle');
   const [faceMessage, setFaceMessage] = useState<string>('');
@@ -178,10 +175,8 @@ export default function ArtisanRegistrationForm({
   const backRef = useRef<HTMLInputElement>(null);
   const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const selfieFileRef = useRef<HTMLInputElement>(null);
-  const proofRef = useRef<HTMLInputElement>(null);
   const affiliationProofRef = useRef<HTMLInputElement>(null);
-  const s1Ref = useRef<HTMLInputElement>(null);
-  const s2Ref = useRef<HTMLInputElement>(null);
+  const productSamplesRef = useRef<HTMLInputElement>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -253,26 +248,20 @@ export default function ArtisanRegistrationForm({
           const f = dataUrlToFile(data.idBackPreview, 'id-back.jpg');
           if (f) setIdBack(f);
         }
-        if (data.proofPreview) {
-          setProofPreview(data.proofPreview);
-          const f = dataUrlToFile(data.proofPreview, 'proof.jpg');
-          if (f) setProofCraft(f);
-        }
         if (data.affiliationProofPreview) {
           setAffiliationProofPreview(data.affiliationProofPreview);
           const f = dataUrlToFile(data.affiliationProofPreview, 'affiliation-proof.jpg');
           if (f) setAffiliationProof(f);
         }
-        if (data.s1Preview) {
-          setS1Preview(data.s1Preview);
-          const f = dataUrlToFile(data.s1Preview, 'sample1.jpg');
-          if (f) setSample1(f);
-        }
-        if (data.s2Preview) {
-          setS2Preview(data.s2Preview);
-          const f = dataUrlToFile(data.s2Preview, 'sample2.jpg');
-          if (f) setSample2(f);
-        }
+        const savedSamplePreviews: string[] = Array.isArray(data.productSamplePreviews)
+          ? data.productSamplePreviews.filter((preview: unknown): preview is string => typeof preview === 'string')
+          : [data.s1Preview, data.s2Preview].filter((preview: unknown): preview is string => typeof preview === 'string');
+        setProductSamplePreviews(savedSamplePreviews);
+        setProductSamples(
+          savedSamplePreviews
+            .map((preview, index) => dataUrlToFile(preview, `product-sample-${index + 1}.jpg`))
+            .filter((file): file is File => Boolean(file)),
+        );
 
         setDraftRestored(true);
       }
@@ -302,10 +291,8 @@ export default function ArtisanRegistrationForm({
           livenessChallengeOrder,
           idFrontPreview,
           idBackPreview,
-          proofPreview,
           affiliationProofPreview,
-          s1Preview,
-          s2Preview,
+          productSamplePreviews,
         };
         localStorage.setItem(draftStorageKey, JSON.stringify(payload));
       } catch {
@@ -313,7 +300,7 @@ export default function ArtisanRegistrationForm({
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [step, form, firstName, middleName, noMiddleName, lastName, token, cachedOcr, ocrHint, livenessChallengeOrder, idFrontPreview, idBackPreview, proofPreview, affiliationProofPreview, s1Preview, s2Preview, draftStorageKey]);
+  }, [step, form, firstName, middleName, noMiddleName, lastName, token, cachedOcr, ocrHint, livenessChallengeOrder, idFrontPreview, idBackPreview, affiliationProofPreview, productSamplePreviews, draftStorageKey]);
 
   useEffect(() => {
     if (!accountNoticeOpen) return;
@@ -351,14 +338,14 @@ export default function ArtisanRegistrationForm({
       name: applicant?.name ?? '', email: applicant?.email ?? '', password: '', phone: applicant?.phone ?? '',
       preferred_language: 'en',
       location: applicant?.location ?? '', id_type: '', craft_type: '', business_name: '',
-      indigenous_affiliation: '', id_number: '', dob: '',
+      indigenous_affiliation: '', id_number: '', dob: '', id_expiry_date: '',
     });
     setToken('');
     setStep(applicant ? 'id' : 'account');
     setCachedOcr(null);
     setOcrHint('');
-    setIdFront(null); setIdBack(null); setSelfie(null); setProofCraft(null); setAffiliationProof(null); setSample1(null); setSample2(null);
-    setIdFrontPreview(''); setIdBackPreview(''); setProofPreview(''); setAffiliationProofPreview(''); setS1Preview(''); setS2Preview('');
+    setIdFront(null); setIdBack(null); setSelfie(null); setAffiliationProof(null); setProductSamples([]);
+    setIdFrontPreview(''); setIdBackPreview(''); setAffiliationProofPreview(''); setProductSamplePreviews([]);
     setLivenessStatus('idle'); setLivenessMessage(''); setLivenessChallengeOrder([]); setLivenessCompleted([]);
     setDraftRestored(false);
   }
@@ -567,20 +554,38 @@ export default function ArtisanRegistrationForm({
       setForm((prev) => {
         const currentIdNumber = prev.id_number.trim();
         const currentDob = prev.dob.trim();
+        const currentIdExpiryDate = prev.id_expiry_date.trim();
+        const currentName = prev.name.trim();
         const isPreviousOcrIdNumber = Boolean(previousOcr?.id_number?.trim()) &&
           currentIdNumber === previousOcr?.id_number?.trim();
         const isPreviousOcrDob = Boolean(previousOcr?.dob?.trim()) &&
           currentDob === previousOcr?.dob?.trim();
+        const isPreviousOcrExpiryDate = Boolean(previousOcr?.id_expiry_date?.trim()) &&
+          currentIdExpiryDate === previousOcr?.id_expiry_date?.trim();
+        const isPreviousOcrName = Boolean(previousOcr?.full_name?.trim()) &&
+          currentName === previousOcr?.full_name?.trim();
+        const applicantName = applicant?.name?.trim() ?? '';
+        const applicantLocation = applicant?.location?.trim() ?? '';
+        const isUneditedAccountName = Boolean(applicantName) && currentName === applicantName;
+        const isUneditedAccountAddress = Boolean(applicantLocation) &&
+          prev.location.trim() === applicantLocation;
         return {
           ...prev,
-          name: applicantFields.full_name && !prev.name.trim() ? applicantFields.full_name : prev.name,
+          name: applicantFields.full_name && (isPreviousOcrName || isUneditedAccountName || !currentName)
+            ? applicantFields.full_name
+            : prev.name,
           id_number: currentIdNumber.toUpperCase() === 'ENTITY' || isPreviousOcrIdNumber
             ? applicantFields.id_number ?? ''
             : applicantFields.id_number && !currentIdNumber ? applicantFields.id_number : prev.id_number,
           dob: isPreviousOcrDob
             ? applicantFields.dob ?? ''
             : applicantFields.dob && !currentDob ? applicantFields.dob : prev.dob,
-          location: applicantFields.address && !prev.location.trim() ? applicantFields.address : prev.location,
+          id_expiry_date: isPreviousOcrExpiryDate || !currentIdExpiryDate
+            ? applicantFields.id_expiry_date ?? ''
+            : prev.id_expiry_date,
+          location: applicantFields.address && (!prev.location.trim() || isUneditedAccountAddress)
+            ? applicantFields.address
+            : prev.location,
         };
       });
 
@@ -1055,8 +1060,7 @@ export default function ArtisanRegistrationForm({
           ...(!form.craft_type.trim() ? ['craft specialization'] : []),
           ...(!form.business_name.trim() ? ['shop / workshop name'] : []),
           ...(!affiliationProof ? ['affiliation supporting document'] : []),
-          ...(!sample1 ? ['product sample 1'] : []),
-          ...(!sample2 ? ['product sample 2'] : []),
+          ...(productSamples.length < 2 ? ['at least 2 product sample photos'] : []),
         ],
       },
     ];
@@ -1075,21 +1079,15 @@ export default function ArtisanRegistrationForm({
       setError(idTypeError);
       return;
     }
-    if (!sample1 || !sample2) {
-      setError('Upload both required distinct product samples.');
+    if (productSamples.length < 2) {
+      setError('Upload at least two product sample photos.');
       return;
     }
-    if (proofCraft && !proofCraft.type.startsWith('image/') && !proofCraft.type.startsWith('video/')) {
-      setError('Proof of Craft must be a photo or video.');
+    if (productSamples.some((sample) => !sample.type.startsWith('image/'))) {
+      setError('All product samples must be photos.');
       return;
     }
-    if (!sample1.type.startsWith('image/') || !sample2.type.startsWith('image/')) {
-      setError('Both product samples must be photos.');
-      return;
-    }
-    const oversized = [proofCraft, sample1, sample2]
-      .filter((file): file is File => Boolean(file))
-      .find((file) => file.size > 8 * 1024 * 1024);
+    const oversized = productSamples.find((file) => file.size > 8 * 1024 * 1024);
     if (oversized) {
       setError(`${oversized.name} is larger than 8 MB. Please choose a smaller file.`);
       return;
@@ -1099,13 +1097,16 @@ export default function ArtisanRegistrationForm({
     try {
       const fd = new FormData();
       fd.append('token', token);
+      fd.append('applicant_name', form.name);
+      fd.append('id_number', form.id_number);
+      fd.append('dob', form.dob);
+      fd.append('location', form.location);
+      fd.append('id_expiry_date', form.id_expiry_date);
       if (idFront) fd.append('id_front', idFront);
       if (idBack) fd.append('id_back', idBack);
       if (selfie) fd.append('selfie', selfie);
       if (affiliationProof) fd.append('affiliation_proof', affiliationProof);
-      if (proofCraft) fd.append('proof_of_craft', proofCraft);
-      if (sample1) fd.append('product_sample_1', sample1);
-      if (sample2) fd.append('product_sample_2', sample2);
+      productSamples.forEach((sample) => fd.append('product_samples', sample));
       fd.append('indigenous_affiliation', form.indigenous_affiliation);
       fd.append('craft_type', form.craft_type);
       fd.append('business_name', form.business_name);
@@ -1977,19 +1978,19 @@ export default function ArtisanRegistrationForm({
               <span className="text-xs text-stone-400">Review and edit OCR results</span>
             </div>
             <p className="text-xs text-stone-500">
-              Review the details read from your ID. Your account email and phone number are already attached to this application.
+              Review and correct the details read from your ID. The values you enter here will be saved as your final artisan information.
             </p>
 
             <div>
-              <label className={labelClass} htmlFor="name">Full Name</label>
+              <label className={labelClass} htmlFor="name">Full Name (as shown on ID)</label>
               <input
                 id="name"
                 type="text"
                 required
-                readOnly
                 className={inputClass}
                 placeholder="Juan Dela Cruz"
                 value={form.name}
+                onChange={(e) => set('name', e.target.value)}
               />
             </div>
 
@@ -2025,6 +2026,18 @@ export default function ArtisanRegistrationForm({
                 />
                 <p className="mt-1 text-[11px] text-stone-500">Choose a date (YYYY-MM-DD).</p>
               </div>
+            </div>
+
+            <div>
+              <label className={labelClass} htmlFor="id_expiry_date">ID Expiration Date (if shown)</label>
+              <input
+                id="id_expiry_date"
+                type="date"
+                className={inputClass}
+                value={form.id_expiry_date}
+                onChange={(e) => set('id_expiry_date', e.target.value)}
+              />
+              <p className="mt-1 text-[11px] text-stone-500">Leave blank if your ID has no expiration date. An unreadable or unclear date may require admin review.</p>
             </div>
 
             <div className={compactVerification ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-1 gap-3 sm:grid-cols-2'}>
@@ -2433,7 +2446,6 @@ export default function ArtisanRegistrationForm({
             </>
           )}
 
-          {/* Proof of Craft Production */}
           {step === 'credentials' && (
             <>
           <section className="space-y-4">
@@ -2527,72 +2539,72 @@ export default function ArtisanRegistrationForm({
           {step === 'credentials' && (
             <>
           <div className="border-t border-stone-200 pt-5">
-            <h3 className="font-semibold text-stone-800">Craft production evidence &amp; samples</h3>
+            <h3 className="font-semibold text-stone-800">Product sample photos</h3>
             <p className="mt-1 text-xs text-stone-500">
-              Upload two distinct product sample photos.
+              Upload at least two distinct product sample photos. You can select multiple photos in one field.
             </p>
 
-            <div className="mt-3 grid grid-cols-3 gap-3">
-              {([
-  ['sample1', s1Ref, sample1, setSample1, s1Preview, setS1Preview, 'Sample', 'Product Sample 1 *'],
-  ['sample2', s2Ref, sample2, setSample2, s2Preview, setS2Preview, 'Sample', 'Product Sample 2 *'],
-  ['proof', proofRef, proofCraft, setProofCraft, proofPreview, setProofPreview, 'Craft', 'Proof of Craft'],
-] as const).map(([side, ref, file, setFile, preview, setPreview, icon, label]) => (
-                <div key={side} className="rounded-xl border-2 border-dashed border-stone-200 p-2 text-center">
-                  {preview || (side === 'proof' && file) ? (
-                    <div>
-                      {side === 'proof' && file?.type.startsWith('video/')
-                        ? <div className="flex h-16 items-center justify-center rounded bg-stone-900 text-xs font-semibold text-white">Video attached</div>
-                        : <img src={preview} alt={label} className="mx-auto h-16 rounded object-cover" />}
-                      {side === 'proof' && file?.type.startsWith('video/') && (
-                        <p className="mt-1 truncate text-[10px] text-stone-500">{file.name}</p>
-                      )}
-                      <p className="mt-1 text-xs text-ochre-800 font-bold">✓</p>
-                      <button
-                        type="button"
-                        className="text-[11px] text-stone-400 underline hover:text-red-600"
-                        onClick={() => { setFile(null); setPreview(''); if (ref.current) ref.current.value = ''; }}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ) : (
-                    <div>
-                      <div className="py-1 text-2xl">{icon}</div>
-                      <button
-                        type="button"
-                        className={compactVerification
-                          ? 'inline-flex w-full items-center justify-center rounded border border-stone-300 bg-white px-1 py-1 text-[9px] text-stone-600 transition hover:border-ochre-500 hover:bg-ochre-50'
-                          : 'btn-outline w-full px-1 py-1 text-[11px]'}
-                        onClick={() => ref.current?.click()}
-                      >
-                        {label}
-                      </button>
-                    </div>
-                  )}
-                  <input
-                    ref={ref}
-                    type="file"
-                    accept={side === 'proof' ? 'image/*,video/*' : 'image/*'}
-                    capture="environment"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (f) {
-                        if (side === 'proof' && f.type.startsWith('video/')) {
-                          setFile(f);
-                          setPreview('');
-                        } else {
-                          const compressed = await compressImage(f, 1200, 1200, 0.8);
-                          const dataUrl = await fileToDataUrl(compressed);
-                          setFile(compressed);
-                          setPreview(dataUrl);
-                        }
-                      }
-                    }}
-                  />
+            <div className="mt-3">
+              <div className="rounded-xl border-2 border-dashed border-stone-200 p-3">
+                <div className="flex items-center gap-2">
+                  <ImagePlus size={20} className="text-ochre-700" aria-hidden="true" />
+                  <p className="text-sm font-semibold text-stone-700">Product sample photos *</p>
                 </div>
-              ))}
+                <p className="mt-1 text-xs text-stone-500">Choose at least 2 different photos. Add more photos using this same field.</p>
+                <button
+                  type="button"
+                  className={compactVerification
+                    ? 'mt-3 inline-flex w-full items-center justify-center rounded border border-stone-300 bg-white px-2 py-2 text-xs text-stone-600 transition hover:border-ochre-500 hover:bg-ochre-50'
+                    : 'btn-outline mt-3 w-full'}
+                  onClick={() => productSamplesRef.current?.click()}
+                >
+                  Add product sample photos
+                </button>
+                <input
+                  ref={productSamplesRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={async (event) => {
+                    const selected = Array.from(event.currentTarget.files ?? []);
+                    event.currentTarget.value = '';
+                    const photos = selected.filter((file) => file.type.startsWith('image/'));
+                    if (photos.length !== selected.length) setError('All product samples must be photos.');
+                    if (photos.length === 0) return;
+                    const additions = await Promise.all(photos.map(async (file) => {
+                      const compressed = await compressImage(file, 1200, 1200, 0.8);
+                      return { file: compressed, preview: await fileToDataUrl(compressed) };
+                    }));
+                    setProductSamples((current) => [...current, ...additions.map(({ file }) => file)]);
+                    setProductSamplePreviews((current) => [...current, ...additions.map(({ preview }) => preview)]);
+                  }}
+                />
+                {productSamplePreviews.length > 0 && (
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    {productSamplePreviews.map((preview, index) => (
+                      <div key={`${productSamples[index]?.name ?? 'sample'}-${index}`} className="rounded-lg border border-stone-200 p-2 text-center">
+                        <img src={preview} alt={`Product sample ${index + 1}`} className="mx-auto h-20 w-full rounded object-cover" />
+                        <p className="mt-1 truncate text-[10px] text-stone-500">{productSamples[index]?.name}</p>
+                        <button
+                          type="button"
+                          className="mt-1 text-[11px] text-stone-400 underline hover:text-red-600"
+                          onClick={() => {
+                            setProductSamples((current) => current.filter((_, sampleIndex) => sampleIndex !== index));
+                            setProductSamplePreviews((current) => current.filter((_, sampleIndex) => sampleIndex !== index));
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="mt-2 text-xs text-stone-500" aria-live="polite">
+                  {productSamples.length} photo{productSamples.length === 1 ? '' : 's'} selected; at least 2 required.
+                </p>
+              </div>
+
             </div>
           </div>
 
@@ -2612,7 +2624,7 @@ export default function ArtisanRegistrationForm({
               </button>
             </div>
             <p className="mt-2 text-center text-xs text-stone-400">
-              All 14 checks are evaluated automatically. Any failed or uncertain check is sent to an admin for manual review.
+              All 13 checks are evaluated automatically. Any failed or uncertain check is sent to an admin for manual review.
             </p>
           </div>
             </>

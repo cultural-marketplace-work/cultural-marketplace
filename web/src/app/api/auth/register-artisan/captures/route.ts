@@ -83,6 +83,12 @@ function contentHash(buffer: ArrayBuffer | null): string | null {
   return buffer ? createHash('sha256').update(Buffer.from(buffer)).digest('hex') : null;
 }
 
+function isValidDateOnly(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 function storageErrorDetails(error: unknown): { message: string; cause?: string; code?: string } {
   const rootMessage = error instanceof Error ? error.message : 'Unknown storage error';
   let current: unknown = error;
@@ -164,6 +170,28 @@ export async function POST(req: Request) {
     if (!d) {
       return NextResponse.json({ status: 'error', message: 'Verification session expired. Please continue again from your artisan account.' }, { status: 410 });
     }
+    const readApplicantField = (key: string, fallback: string | undefined) => {
+      const value = form.get(key);
+      return typeof value === 'string' ? value.trim() : fallback?.trim() ?? '';
+    };
+    const applicantName = readApplicantField('applicant_name', d.name);
+    const applicantIdNumber = readApplicantField('id_number', d.id_number);
+    const applicantDob = readApplicantField('dob', d.dob);
+    const applicantAddress = readApplicantField('location', d.location);
+    const hasExpiryOverride = form.has('id_expiry_date') || Object.prototype.hasOwnProperty.call(d, 'id_expiry_date');
+    const applicantIdExpiryDate = readApplicantField('id_expiry_date', d.id_expiry_date);
+    if (
+      !applicantName || applicantName.length > 100 ||
+      !applicantIdNumber || applicantIdNumber.length > 40 ||
+      !isValidDateOnly(applicantDob) ||
+      !applicantAddress || applicantAddress.length > 200 ||
+      (applicantIdExpiryDate && !isValidDateOnly(applicantIdExpiryDate))
+    ) {
+      return NextResponse.json({
+        status: 'error',
+        message: 'Review your name, ID number, birth date, address, and ID expiration date before submitting.',
+      }, { status: 400 });
+    }
     const session = await getSession();
     if (!session || session.role !== 'artisan' || session.email.toLowerCase() !== (d.email ?? '').toLowerCase()) {
       return NextResponse.json({ status: 'error', message: 'Log in to the artisan account that started this verification.' }, { status: 401 });
@@ -184,13 +212,13 @@ export async function POST(req: Request) {
     const idFront = readFile(form.get('id_front'));
     const idBack = readFile(form.get('id_back'));
     const selfie = readFile(form.get('selfie'));
-    const proofUpload = readFile(form.get('proof_of_craft'));
-    const proofCraft = proofUpload &&
-      (proofUpload.type.startsWith('image/') || proofUpload.type.startsWith('video/'))
-      ? proofUpload
-      : null;
-    const sample1 = readFile(form.get('product_sample_1'));
-    const sample2 = readFile(form.get('product_sample_2'));
+    const submittedProductSamples = form.getAll('product_samples')
+      .filter((value): value is File => value instanceof File && value.size > 0);
+    const legacyProductSamples = [
+      readFile(form.get('product_sample_1')),
+      readFile(form.get('product_sample_2')),
+    ].filter((file): file is File => Boolean(file));
+    const productSamples = submittedProductSamples.length > 0 ? submittedProductSamples : legacyProductSamples;
     const affiliationProof = readFile(form.get('affiliation_proof'));
     const indigenousAffiliation = String(form.get('indigenous_affiliation') ?? d.indigenous_affiliation ?? '').trim();
     const craftType = String(form.get('craft_type') ?? d.craft_type ?? '').trim();
@@ -207,19 +235,16 @@ export async function POST(req: Request) {
     if (!indigenousAffiliation || !craftType || !businessName) {
       return NextResponse.json({ status: 'error', message: 'Complete your affiliation, craft specialization, and shop or workshop name before submitting.' }, { status: 400 });
     }
-    if (proofUpload && !proofCraft) {
-      return NextResponse.json({ status: 'error', message: 'Proof of Craft must be a photo or video.' }, { status: 400 });
+    if (productSamples.length < 2) {
+      return NextResponse.json({ status: 'error', message: 'Upload at least two product sample photos.' }, { status: 400 });
     }
-    if (!sample1 || !sample2) {
-      return NextResponse.json({ status: 'error', message: 'Upload both required product samples.' }, { status: 400 });
-    }
-    if (!sample1.type.startsWith('image/') || !sample2.type.startsWith('image/')) {
-      return NextResponse.json({ status: 'error', message: 'Both product samples must be photos.' }, { status: 400 });
+    if (productSamples.some((sample) => !sample.type.startsWith('image/'))) {
+      return NextResponse.json({ status: 'error', message: 'All product samples must be photos.' }, { status: 400 });
     }
     if (indigenousAffiliation.length > 200 || craftType.length > 100 || businessName.length > 100) {
       return NextResponse.json({ status: 'error', message: 'Affiliation or craft details exceed the allowed length.' }, { status: 400 });
     }
-    const uploadedFiles = [idFront, idBack, selfie, affiliationProof, proofCraft, sample1, sample2]
+    const uploadedFiles = [idFront, idBack, selfie, affiliationProof, ...productSamples]
       .filter((file): file is File => Boolean(file));
     if (uploadedFiles.some((file) => file.size > 8 * 1024 * 1024)) {
       return NextResponse.json({ status: 'error', message: 'Each uploaded file must be under 8 MB.' }, { status: 413 });
@@ -243,15 +268,13 @@ export async function POST(req: Request) {
       notes.push('Active liveness challenges were not completed; admin must review the application evidence.');
     }
 
-    const [idFrontBuf, idBackBuf, selfieBuf, affiliationBuf, proofBuf, s1Buf, s2Buf] = await Promise.all([
+    const [idFrontBuf, idBackBuf, selfieBuf, affiliationBuf] = await Promise.all([
       idFront?.arrayBuffer() ?? null,
       idBack?.arrayBuffer() ?? null,
       selfie?.arrayBuffer() ?? null,
       affiliationProof?.arrayBuffer() ?? null,
-      proofCraft?.arrayBuffer() ?? null,
-      sample1?.arrayBuffer() ?? null,
-      sample2?.arrayBuffer() ?? null,
     ]);
+    const productSampleBuffers = await Promise.all(productSamples.map((sample) => sample.arrayBuffer()));
 
     const preOcr = parseOcrData(form.get('ocr_data'));
     const detectedTypes = [...new Set(
@@ -279,8 +302,12 @@ export async function POST(req: Request) {
     const noExpiryDisplayed = ocrSides.length === 2 &&
       ocrSides.every((side) => side.ocr_readable) &&
       !expiryLabelFound;
-    const idExpiryDate = expiryDates.length === 1 ? expiryDates[0] : null;
-    const idExpiryChecked = expiryDates.length === 1 || (expiryDates.length === 0 && noExpiryDisplayed);
+    const idExpiryDate = hasExpiryOverride
+      ? applicantIdExpiryDate || null
+      : expiryDates.length === 1 ? expiryDates[0] : null;
+    const idExpiryChecked = hasExpiryOverride
+      ? Boolean(applicantIdExpiryDate) || (expiryDates.length === 0 && noExpiryDisplayed)
+      : expiryDates.length === 1 || (expiryDates.length === 0 && noExpiryDisplayed);
     if (expiryDates.length > 1) {
       notes.push('OCR found conflicting ID expiration dates; an admin must review the document.');
     }
@@ -368,7 +395,7 @@ export async function POST(req: Request) {
       });
     }
 
-    const normalizedIdNumber = (preOcr.front?.id_number ?? preOcr.back?.id_number ?? d.id_number ?? '')
+    const normalizedIdNumber = applicantIdNumber
       .toUpperCase()
       .replace(/[^A-Z0-9]/g, '');
     let duplicateId: boolean | null = null;
@@ -388,14 +415,14 @@ export async function POST(req: Request) {
       }, { status: 409 });
     }
 
-    const [idFrontReadable, idBackReadable, affiliationReadable, proofReadable, sample1Readable, sample2Readable] = await Promise.all([
+    const [idFrontReadable, idBackReadable, affiliationReadable] = await Promise.all([
       isReadableImage(idFront, idFrontBuf),
       isReadableImage(idBack, idBackBuf),
       isReadableImage(affiliationProof, affiliationBuf),
-      proofCraft?.type.startsWith('image/') ? isReadableImage(proofCraft, proofBuf) : Promise.resolve(false),
-      isReadableImage(sample1, s1Buf),
-      isReadableImage(sample2, s2Buf),
     ]);
+    const productSamplesReadable = await Promise.all(
+      productSamples.map((sample, index) => isReadableImage(sample, productSampleBuffers[index])),
+    );
     if (!affiliationReadable) {
       return NextResponse.json({
         status: 'error',
@@ -407,9 +434,7 @@ export async function POST(req: Request) {
     let idFrontPath: string | null = null;
     let idBackPath: string | null = null;
     let affiliationPath: string | null = null;
-    let proofPath: string | null = null;
-    let s1Path: string | null = null;
-    let s2Path: string | null = null;
+    let productSamplePaths: (string | null)[] = [];
     const safeEmail = (d.email ?? 'applicant').replace(/[^a-z0-9]/gi, '_');
     const uploadOne = async (file: File | null, buffer: ArrayBuffer | null, name: string): Promise<string | null> => {
       if (!file || !buffer) return null;
@@ -427,32 +452,27 @@ export async function POST(req: Request) {
         return null;
       }
     };
-    [idFrontPath, idBackPath, affiliationPath, proofPath, s1Path, s2Path] = await Promise.all([
+    [idFrontPath, idBackPath, affiliationPath] = await Promise.all([
       uploadOne(idFront, idFrontBuf, 'id-front'),
       uploadOne(idBack, idBackBuf, 'id-back'),
       uploadOne(affiliationProof, affiliationBuf, 'affiliation-proof'),
-      uploadOne(proofCraft, proofBuf, 'proof-of-craft'),
-      uploadOne(sample1, s1Buf, 'product-sample-1'),
-      uploadOne(sample2, s2Buf, 'product-sample-2'),
     ]);
-    if (proofCraft && !proofPath) {
-      return NextResponse.json({
-        status: 'error',
-        message: 'Proof of Craft Production could not be uploaded to Supabase Storage. Please submit again.',
-      }, { status: 500 });
-    }
+    productSamplePaths = await Promise.all(productSamples.map((sample, index) =>
+      uploadOne(sample, productSampleBuffers[index], `product-sample-${index + 1}`),
+    ));
     if (!affiliationPath) {
       return NextResponse.json({
         status: 'error',
         message: 'The affiliation supporting document could not be uploaded to Supabase Storage. Please submit again.',
       }, { status: 500 });
     }
-    if (!s1Path || !s2Path) {
+    if (productSamplePaths.some((samplePath) => !samplePath)) {
       return NextResponse.json({
         status: 'error',
         message: 'The product sample photos could not be uploaded to Supabase Storage. Please submit again.',
       }, { status: 500 });
     }
+    const storedProductSamplePaths = productSamplePaths.filter((samplePath): samplePath is string => Boolean(samplePath));
 
     const detectedIdType = detectedTypes.length === 1 ? detectedTypes[0] : null;
     const idDocumentsReadable = Boolean(
@@ -466,19 +486,12 @@ export async function POST(req: Request) {
     const idExpiryStatus = idExpiryDate
       ? idExpiryDate < today ? 'expired' as const : 'valid' as const
       : idExpiryChecked ? 'valid' as const : 'unknown' as const;
-    const sampleHashes = [contentHash(s1Buf), contentHash(s2Buf)];
-    const productSamplesStatus = Boolean(
-      s1Path && s2Path && sample1Readable && sample2Readable &&
-      sampleHashes[0] && sampleHashes[1] && sampleHashes[0] !== sampleHashes[1],
-    ) ? 'pass' as const : 'fail' as const;
-    const proofOfCraftStatus = !proofCraft || Boolean(
-      proofPath && (
-        (proofCraft.type.startsWith('image/') && proofReadable) ||
-        (proofCraft.type.startsWith('video/') && Boolean(proofBuf && proofBuf.byteLength > 0))
-      ),
-    ) ? 'pass' as const : 'review' as const;
-    const extractedDob = preOcr.front?.dob ?? preOcr.back?.dob ?? null;
-    const selectedIdNumber = preOcr.front?.id_number ?? preOcr.back?.id_number ?? d.id_number ?? '';
+    const distinctSampleHashes = new Set(
+      productSampleBuffers.map(contentHash).filter((hash): hash is string => Boolean(hash)),
+    );
+    const productSamplesStatus = productSamplesReadable.every(Boolean) && distinctSampleHashes.size >= 2
+      ? 'pass' as const
+      : 'fail' as const;
     let verificationCriteria = evaluateVerificationRules({
       idType,
       detectedIdType,
@@ -486,16 +499,15 @@ export async function POST(req: Request) {
       idExpiryStatus,
       ocrFront: preOcr.front,
       ocrBack: preOcr.back,
-      accountName: d.name,
-      enteredIdNumber: d.id_number,
+      accountName: applicantName,
+      enteredIdNumber: applicantIdNumber,
       duplicateId,
       livenessPassed: liveness.status === 'passed',
       faceMatched: faceMatch,
       duplicateFaceMatch,
-      dob: extractedDob ?? d.dob,
-      dobFromOcr: Boolean(extractedDob),
-      idAddress: d.location?.trim() || preOcr.front?.address || preOcr.back?.address || null,
-      proofOfCraftStatus,
+      dob: applicantDob,
+      dobFromOcr: false,
+      idAddress: applicantAddress,
       productSamplesStatus,
       craftType,
       businessName,
@@ -511,15 +523,15 @@ export async function POST(req: Request) {
     };
     let registrationNotes = makeRegistrationNotes();
     const createApplication = (idNumber: string) => createArtisan({
-      name: d.name ?? '',
+      name: applicantName,
       email: d.email ?? '',
       password: '',
       phone: d.phone ?? '',
-      location: (d.location ?? preOcr.front?.address ?? preOcr.back?.address ?? '').trim(),
+      location: applicantAddress,
       craft_type: craftType,
       business_name: businessName,
       id_number: idNumber,
-      dob: extractedDob ?? d.dob,
+      dob: applicantDob,
       id_expiry_date: idExpiryDate,
       id_expiry_checked: idExpiryChecked,
       id_type: idType,
@@ -527,9 +539,9 @@ export async function POST(req: Request) {
       affiliation_document_path: affiliationPath,
       id_document_path: idFrontPath,
       id_document_back_path: idBackPath,
-      proof_of_craft_path: proofPath,
-      product_sample_1_path: s1Path,
-      product_sample_2_path: s2Path,
+      product_sample_1_path: storedProductSamplePaths[0],
+      product_sample_2_path: storedProductSamplePaths[1],
+      product_sample_paths: storedProductSamplePaths,
       selfie_path: null,
       face_matched: faceMatch,
       face_confidence: faceConfidence,
@@ -541,12 +553,11 @@ export async function POST(req: Request) {
       verification_criteria: verificationCriteria,
       verification_decision: decision,
       verification_status: verificationStatus,
-      proof_of_craft_media_type: proofPath ? proofCraft?.type ?? null : null,
     });
 
     let artisanId: number;
     try {
-      artisanId = await createApplication(duplicateId === false ? selectedIdNumber : '');
+      artisanId = await createApplication(duplicateId === false ? applicantIdNumber : '');
     } catch (error) {
       if (!isDuplicateIdConflict(error) || duplicateId !== false) throw error;
       duplicateId = true;
@@ -580,9 +591,9 @@ export async function POST(req: Request) {
       await logActivity({
         userId: artisanId,
         role: 'artisan',
-        userName: d.name ?? '',
+        userName: applicantName,
         action: 'registration',
-        description: `New artisan submitted verification: ${d.name} (${d.email}) - Decision: ${decision}${faceMatch ? ' - face verified' : ''}`,
+        description: `New artisan submitted verification: ${applicantName} (${d.email}) - Decision: ${decision}${faceMatch ? ' - face verified' : ''}`,
       });
     } catch (error) {
       console.error('[artisan-verification] activity log failed:', error instanceof Error ? error.message : error);
