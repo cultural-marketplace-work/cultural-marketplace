@@ -26,8 +26,14 @@ const nextConfig = {
   ],
   outputFileTracingRoot: path.join(projectDirectory, '..'),
   outputFileTracingIncludes: {
-    '/api/auth/face-preview': ['./node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm'],
-    '/api/auth/register-artisan/captures': ['./node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm'],
+    '/api/auth/face-preview': [
+      './node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm',
+      './public/models/human/*',
+    ],
+    '/api/auth/register-artisan/captures': [
+      './node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm',
+      './public/models/human/*',
+    ],
   },
 
   turbopack: {

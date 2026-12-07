@@ -16,7 +16,7 @@ import type { OcrApplicantFields } from '@/lib/ocrFields';
 import { faceEmbeddingEncryptionConfigured, listFaceEmbeddings, saveFaceEmbedding } from '@/lib/faceEmbeddings';
 import { logFaceAttempt } from '@/lib/faceLogs';
 import { uploadFile } from '@/lib/storage';
-import { compareHumanFaces, faceAssetsBaseUrl, findDuplicateHumanEmbedding } from '@/lib/humanFaceVerification';
+import { compareHumanFaces, findDuplicateHumanEmbedding } from '@/lib/humanFaceVerification';
 import { evaluateVerificationRules, verificationDecision } from '@/lib/verificationRules';
 
 // In-memory pending-artisan handoff shared with ../route.ts.s
@@ -226,7 +226,6 @@ export async function POST(req: Request) {
     }
 
     const notes: string[] = [];
-    const faceAssetsUrl = faceAssetsBaseUrl(req.url);
     const expectedChallengeOrder = (d.liveness_challenge_order ?? '').split(',');
     const liveness = parseLivenessResult(form.get('liveness_result'), expectedChallengeOrder);
     await safeLogFaceAttempt({
@@ -289,7 +288,7 @@ export async function POST(req: Request) {
     let verify: Awaited<ReturnType<typeof compareHumanFaces>> | { status: 'error'; message: string };
     if (idFrontBuf && selfieBuf) {
       try {
-        verify = await compareHumanFaces(idFrontBuf, selfieBuf, faceAssetsUrl);
+        verify = await compareHumanFaces(idFrontBuf, selfieBuf);
       } catch (cause) {
         verify = { status: 'error', message: cause instanceof Error ? cause.message : 'Unknown Human.js error.' };
       }
@@ -343,7 +342,6 @@ export async function POST(req: Request) {
           selfieEmbedding,
           stored,
           existingArtisan.id,
-          faceAssetsUrl,
         );
         duplicateFaceMatch = Boolean(duplicate);
         if (duplicate) {
