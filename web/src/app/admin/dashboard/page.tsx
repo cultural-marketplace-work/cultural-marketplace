@@ -306,7 +306,7 @@ async function TopProductsPanel() {
       ) : (
         <div className="space-y-3">
           {top.map((p, i) => (
-            <div key={p.id}>
+            <div key={`${p.id ?? 'product'}-${i}`}>
               <div className="flex items-center justify-between gap-3 text-sm">
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-orange-700">{i + 1}</span>

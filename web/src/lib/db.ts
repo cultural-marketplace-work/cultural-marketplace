@@ -257,7 +257,8 @@ export async function createArtisan(input: {
   id_expiry_date?: string | null; id_expiry_checked?: boolean;
   indigenous_affiliation?: string; affiliation_document_path?: string | null;
   id_document_path?: string | null; id_document_back_path?: string | null;
-  proof_of_craft_path?: string | null; product_sample_1_path?: string | null; product_sample_2_path?: string | null;
+  product_sample_1_path?: string | null; product_sample_2_path?: string | null;
+  product_sample_paths?: string[] | null;
   selfie_path?: string | null; face_matched?: boolean | null; face_confidence?: number | null;
   duplicate_face_match?: boolean | null; liveness_status: 'passed' | 'manual_review';
   liveness_challenges: string[]; liveness_verified_at?: string | null;
@@ -265,7 +266,6 @@ export async function createArtisan(input: {
   verification_status?: Artisan['verification_status'];
   verification_criteria?: NonNullable<Artisan['verification_criteria']>;
   verification_decision?: NonNullable<Artisan['verification_decision']>;
-  proof_of_craft_media_type?: string | null;
 }): Promise<number> {
   const dob = input.dob?.trim() || null;
   const idExpiryDate = input.id_expiry_date?.trim() || null;
@@ -286,33 +286,34 @@ export async function createArtisan(input: {
           indigenous_affiliation = ${input.indigenous_affiliation ?? null},
           affiliation_document_path = ${input.affiliation_document_path ?? null},
           id_document_path = ${input.id_document_path ?? null}, id_document_back_path = ${input.id_document_back_path ?? null},
-          proof_of_craft_path = ${input.proof_of_craft_path ?? null},
           product_sample_1_path = ${input.product_sample_1_path ?? null},
-          product_sample_2_path = ${input.product_sample_2_path ?? null}, selfie_path = ${input.selfie_path ?? null},
+          product_sample_2_path = ${input.product_sample_2_path ?? null},
+          product_sample_paths = ${JSON.stringify(input.product_sample_paths ?? [])}::jsonb,
+          selfie_path = ${input.selfie_path ?? null},
           verification_status = ${verificationStatus}, application_submitted = true
           where id = ${artisanId}`;
         await tx`insert into artisan_verification_results
-          (artisan_id, face_matched, face_confidence, duplicate_face_match, liveness_status, liveness_challenges, liveness_verified_at, registration_notes, verification_criteria, verification_decision, proof_of_craft_media_type)
+          (artisan_id, face_matched, face_confidence, duplicate_face_match, liveness_status, liveness_challenges, liveness_verified_at, registration_notes, verification_criteria, verification_decision)
           values (${artisanId}, ${input.face_matched ?? null}, ${input.face_confidence ?? null}, ${input.duplicate_face_match ?? null},
             ${input.liveness_status}, ${JSON.stringify(input.liveness_challenges)}::jsonb, ${input.liveness_verified_at ?? null},
-            ${input.registration_notes ?? null}, ${verificationCriteria}::jsonb, ${verificationDecision}, ${input.proof_of_craft_media_type ?? null})
+            ${input.registration_notes ?? null}, ${verificationCriteria}::jsonb, ${verificationDecision})
           on conflict (artisan_id) do update set
             face_matched = excluded.face_matched, face_confidence = excluded.face_confidence,
             duplicate_face_match = excluded.duplicate_face_match, liveness_status = excluded.liveness_status,
             liveness_challenges = excluded.liveness_challenges, liveness_verified_at = excluded.liveness_verified_at,
             registration_notes = excluded.registration_notes, verification_criteria = excluded.verification_criteria,
-            verification_decision = excluded.verification_decision, proof_of_craft_media_type = excluded.proof_of_craft_media_type`;
+            verification_decision = excluded.verification_decision`;
         return artisanId;
       }
-      const rows = await tx`insert into artisans (name, email, password, phone, location, craft_type, business_name, id_number, id_type, dob, id_expiry_date, id_expiry_checked, indigenous_affiliation, affiliation_document_path, id_document_path, id_document_back_path, proof_of_craft_path, product_sample_1_path, product_sample_2_path, selfie_path, verification_status, application_submitted)
-        values (${input.name}, ${input.email}, ${input.password}, ${input.phone}, ${input.location}, ${input.craft_type}, ${input.business_name ?? null}, ${input.id_number.trim() || null}, ${input.id_type}, ${dob}, ${idExpiryDate}, ${idExpiryChecked}, ${input.indigenous_affiliation ?? null}, ${input.affiliation_document_path ?? null}, ${input.id_document_path ?? null}, ${input.id_document_back_path ?? null}, ${input.proof_of_craft_path ?? null}, ${input.product_sample_1_path ?? null}, ${input.product_sample_2_path ?? null}, ${input.selfie_path ?? null}, ${verificationStatus}, true)
+      const rows = await tx`insert into artisans (name, email, password, phone, location, craft_type, business_name, id_number, id_type, dob, id_expiry_date, id_expiry_checked, indigenous_affiliation, affiliation_document_path, id_document_path, id_document_back_path, product_sample_1_path, product_sample_2_path, product_sample_paths, selfie_path, verification_status, application_submitted)
+        values (${input.name}, ${input.email}, ${input.password}, ${input.phone}, ${input.location}, ${input.craft_type}, ${input.business_name ?? null}, ${input.id_number.trim() || null}, ${input.id_type}, ${dob}, ${idExpiryDate}, ${idExpiryChecked}, ${input.indigenous_affiliation ?? null}, ${input.affiliation_document_path ?? null}, ${input.id_document_path ?? null}, ${input.id_document_back_path ?? null}, ${input.product_sample_1_path ?? null}, ${input.product_sample_2_path ?? null}, ${JSON.stringify(input.product_sample_paths ?? [])}::jsonb, ${input.selfie_path ?? null}, ${verificationStatus}, true)
         returning id`;
       const artisanId = num(rows[0].id);
       await tx`insert into artisan_verification_results
-        (artisan_id, face_matched, face_confidence, duplicate_face_match, liveness_status, liveness_challenges, liveness_verified_at, registration_notes, verification_criteria, verification_decision, proof_of_craft_media_type)
+        (artisan_id, face_matched, face_confidence, duplicate_face_match, liveness_status, liveness_challenges, liveness_verified_at, registration_notes, verification_criteria, verification_decision)
         values (${artisanId}, ${input.face_matched ?? null}, ${input.face_confidence ?? null}, ${input.duplicate_face_match ?? null},
           ${input.liveness_status}, ${JSON.stringify(input.liveness_challenges)}::jsonb, ${input.liveness_verified_at ?? null},
-          ${input.registration_notes ?? null}, ${verificationCriteria}::jsonb, ${verificationDecision}, ${input.proof_of_craft_media_type ?? null})`;
+          ${input.registration_notes ?? null}, ${verificationCriteria}::jsonb, ${verificationDecision})`;
       return artisanId;
     });
     invalidate('artisans*');
@@ -328,14 +329,14 @@ export async function createArtisan(input: {
       indigenous_affiliation: input.indigenous_affiliation ?? null,
       affiliation_document_path: input.affiliation_document_path ?? null,
       id_document_path: input.id_document_path ?? null, id_document_back_path: input.id_document_back_path ?? null,
-      proof_of_craft_path: input.proof_of_craft_path ?? null, product_sample_1_path: input.product_sample_1_path ?? null,
-      product_sample_2_path: input.product_sample_2_path ?? null, selfie_path: input.selfie_path ?? null,
+      product_sample_1_path: input.product_sample_1_path ?? null,
+      product_sample_2_path: input.product_sample_2_path ?? null, product_sample_paths: input.product_sample_paths ?? [],
+      selfie_path: input.selfie_path ?? null,
       face_matched: input.face_matched ?? null, face_confidence: input.face_confidence ?? null,
       duplicate_face_match: input.duplicate_face_match ?? null, liveness_status: input.liveness_status,
       liveness_challenges: input.liveness_challenges, liveness_verified_at: input.liveness_verified_at ?? null,
       registration_notes: input.registration_notes ?? null, verification_status: verificationStatus, application_submitted: true,
       verification_criteria: input.verification_criteria ?? [], verification_decision: verificationDecision,
-      proof_of_craft_media_type: input.proof_of_craft_media_type ?? null,
     });
     invalidate('artisans*');
     invalidate('admin:stats');
@@ -356,11 +357,11 @@ export async function createArtisan(input: {
     id_document_path: input.id_document_path ?? null, id_document_back_path: input.id_document_back_path ?? null,
     indigenous_affiliation: input.indigenous_affiliation ?? null,
     affiliation_document_path: input.affiliation_document_path ?? null,
-    proof_of_craft_path: input.proof_of_craft_path ?? null, product_sample_1_path: input.product_sample_1_path ?? null, product_sample_2_path: input.product_sample_2_path ?? null,
+    product_sample_1_path: input.product_sample_1_path ?? null, product_sample_2_path: input.product_sample_2_path ?? null,
+    product_sample_paths: input.product_sample_paths ?? [],
     selfie_path: input.selfie_path ?? null, face_matched: input.face_matched ?? null,
     face_confidence: input.face_confidence ?? null, registration_notes: input.registration_notes ?? null,
     verification_criteria: input.verification_criteria ?? [], verification_decision: verificationDecision,
-    proof_of_craft_media_type: input.proof_of_craft_media_type ?? null,
     dob,
   });
   invalidate('artisans*');

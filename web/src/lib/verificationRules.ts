@@ -3,7 +3,7 @@ import type { OcrApplicantFields } from './ocrFields';
 
 export type CriterionStatus = 'pass' | 'fail' | 'review';
 export type VerificationDecision = 'auto_approved' | 'manual_review';
-export const VERIFICATION_CRITERIA_COUNT = 14;
+export const VERIFICATION_CRITERIA_COUNT = 13;
 
 export interface RuleResult {
   id: string;
@@ -28,7 +28,6 @@ export interface VerificationEvidence {
   dob?: string | null;
   dobFromOcr?: boolean;
   idAddress?: string | null;
-  proofOfCraftStatus?: 'pass' | 'review';
   productSamplesStatus?: 'pass' | 'fail';
   craftType?: string | null;
   businessName?: string | null;
@@ -234,14 +233,6 @@ export function evaluateVerificationRules(evidence: VerificationEvidence): RuleR
     },
     {
       id: '11',
-      label: 'Craft Production Evidence',
-      status: evidence.proofOfCraftStatus === 'pass' ? 'pass' : 'review',
-      detail: evidence.proofOfCraftStatus === 'pass'
-        ? 'Any submitted production evidence is accessible; product samples are evaluated separately.'
-        : 'Submitted production evidence could not be opened.',
-    },
-    {
-      id: '12',
       label: 'Product Samples',
       status: evidence.productSamplesStatus === 'pass' ? 'pass' : 'fail',
       detail: evidence.productSamplesStatus === 'pass'
@@ -249,7 +240,7 @@ export function evaluateVerificationRules(evidence: VerificationEvidence): RuleR
         : 'Counts the distinct product samples uploaded by the applicant. At least two distinct product samples were not submitted.',
     },
     {
-      id: '13',
+      id: '12',
       label: 'Business information',
       status: evidence.businessName?.trim() && evidence.craftType?.trim() ? 'pass' : 'fail',
       detail: evidence.businessName?.trim() && evidence.craftType?.trim()
@@ -257,7 +248,7 @@ export function evaluateVerificationRules(evidence: VerificationEvidence): RuleR
         : 'Business name and craft specialization are both required',
     },
     {
-      id: '14',
+      id: '13',
       label: 'Indigenous affiliation declaration',
       status: evidence.indigenousAffiliation?.trim() ? 'pass' : 'review',
       detail: evidence.indigenousAffiliation?.trim()
