@@ -1,27 +1,27 @@
-
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
-  ArrowRight,
-  ArrowUpRight,
   CalendarDays,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock3,
+  CreditCard,
+  History,
   MapPin,
   MessageSquareQuote,
   Package,
+  ReceiptText,
   Search,
   ShoppingBag,
-  Triangle,
   Ticket,
+  Triangle,
   Truck,
   X,
 } from 'lucide-react';
@@ -36,8 +36,8 @@ export interface OrderItemRow {
   status: string;
   price: number;
   rating: number | null;
-  tracking: string | null;
-  courier: string | null;
+  shipment_status?: string | null;
+  activity: Array<{ status: string; at: string; by?: string }>;
   purchase_type?: string;
   ticket_code?: string | null;
   selected_session?: {
@@ -87,14 +87,8 @@ const CANCELLATION_REASONS = [
   'Other reasons',
 ];
 
-const PROCESSING_STATUSES = [
-  'pending',
-  'accepted',
-  'processing',
-  'preparing',
-];
-
-const REVIEW_STATUSES = ['delivered', 'received'];
+const PROCESSING_STATUSES = ['pending', 'accepted', 'processing', 'preparing'];
+const REVIEW_STATUSES = ['received'];
 
 const peso = (amount: number) =>
   `₱${Number(amount || 0).toLocaleString('en-PH', {
@@ -107,6 +101,15 @@ function isToReview(item: OrderItemRow) {
     REVIEW_STATUSES.includes(item.status) &&
     item.rating == null &&
     item.purchase_type !== 'workshop'
+  );
+}
+
+function canConfirmReceipt(item: OrderItemRow) {
+  return (
+    item.purchase_type !== 'workshop' &&
+    (item.status === 'shipped' ||
+      item.status === 'delivered' ||
+      item.shipment_status === 'delivered')
   );
 }
 
@@ -165,23 +168,64 @@ function orderStatus(order: OrderRow) {
 function statusStyle(status: string) {
   const value = status.toLowerCase();
 
-  if (['completed', 'received', 'delivered'].includes(value)) {
-    return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  if (['completed', 'received', 'delivered', 'attended'].includes(value)) {
+    return 'border-ochre-300 bg-ochre-100 text-ochre-900';
   }
 
   if (value === 'shipped') {
-    return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+    return 'border-abaca-300 bg-charcoal-900 text-ochre-300';
   }
 
-  if (['cancelled', 'rejected'].includes(value)) {
-    return 'bg-red-50 text-red-700 border-red-200';
+  if (['cancelled', 'rejected', 'no_show', 'no show'].includes(value)) {
+    return 'border-crimson-200 bg-crimson-50 text-crimson-700';
   }
 
   if (value === 'awaiting payment') {
-    return 'bg-orange-50 text-orange-700 border-orange-200';
+    return 'border-crimson-300 bg-crimson-50 text-crimson-800';
   }
 
-  return 'bg-amber-50 text-amber-800 border-amber-200';
+  return 'border-ochre-200 bg-ochre-50 text-ochre-800';
+}
+
+function getOrderGuidance(order: OrderRow): { tone: 'crimson' | 'ochre' | 'neutral'; text: string } | null {
+  if (order.status === 'awaiting_payment') {
+    return {
+      tone: 'crimson',
+      text: 'Payment First required — complete your GCash payment so the artisan can begin preparing your order.',
+    };
+  }
+  if (order.items.some(canConfirmReceipt)) {
+    return {
+      tone: 'ochre',
+      text: 'Your parcel is on the way or delivered. Once you receive it, tap "Confirm Item Received".',
+    };
+  }
+  if (order.items.some(isToReview)) {
+    return {
+      tone: 'ochre',
+      text: 'Item received! Share a quick rating to support the artisan.',
+    };
+  }
+  if (order.status === 'cancelled') {
+    return {
+      tone: 'neutral',
+      text: 'This order was cancelled and will not be processed.',
+    };
+  }
+  return null;
+}
+
+function formatPaymentMethod(method: string) {
+  switch (method) {
+    case 'gcash':
+      return 'GCash (Payment First)';
+    case 'free':
+      return 'Free Workshop Pass';
+    case 'cash_on_delivery':
+      return 'Cash on Delivery';
+    default:
+      return method.replace(/_/g, ' ');
+  }
 }
 
 function formatDate(date: string) {
@@ -191,9 +235,41 @@ function formatDate(date: string) {
     year: 'numeric',
   });
 }
+
+function activityLabel(status: string) {
+  const labels: Record<string, string> = {
+    awaiting_payment: 'Awaiting GCash payment',
+    pending: 'Order placed',
+    accepted: 'Order accepted by the artisan',
+    processing: 'Artisan is processing your order',
+    preparing: 'Artisan is crafting / packing your item',
+    ready_to_ship: 'Ready for courier pickup',
+    created: 'Shipment booked',
+    dropped_off: 'Parcel dropped off with courier',
+    in_transit: 'Parcel is in transit',
+    shipped: 'Handed over to courier',
+    delivered: 'Courier marked parcel delivered',
+    received: 'You confirmed receipt',
+    cancelled: 'Order cancelled',
+    rejected: 'Order declined',
+    attended: 'Workshop attendance confirmed',
+    no_show: 'Marked as no-show',
+  };
+  return labels[status] ?? status.replace(/_/g, ' ');
+}
+
+function formatActivityDate(date: string) {
+  return new Date(date).toLocaleString('en-PH', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 function getProductImage(imagePath: string | null | undefined) {
   if (!imagePath) return null;
-
   if (
     imagePath.startsWith('http://') ||
     imagePath.startsWith('https://') ||
@@ -201,104 +277,132 @@ function getProductImage(imagePath: string | null | undefined) {
   ) {
     return imagePath;
   }
-
   return `/${imagePath}`;
 }
 
-function TrackingCard({
-  tracking,
-  courier,
-  status,
-}: {
-  tracking: string;
-  courier: string;
-  status: string;
-}) {
-  const steps = [
-    { key: 'created', label: 'Booked' },
-    { key: 'dropped_off', label: 'Drop-off' },
-    { key: 'in_transit', label: 'In transit' },
-    { key: 'delivered', label: 'Delivered' },
-  ];
-  const index = steps.findIndex((s) => s.key === status);
-
-  return (
-    <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
-            {courier || 'J&T Express'} · Tracking Number
-          </p>
-          <p className="mt-1 font-mono text-sm font-bold text-indigo-900">
-            {tracking}
-          </p>
-        </div>
-
-        <a
-          href={`https://www.jtexpress.ph/track/${encodeURIComponent(tracking)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-        >
-          Track Package <ArrowUpRight size={13} aria-hidden="true" />
-        </a>
-      </div>
-
-      <div className="mt-5 flex items-start">
-        {steps.map((step, i) => (
-          <div key={step.key} className="flex flex-1 flex-col items-center">
-            <div className="flex w-full items-center">
-              <div className="h-0.5 flex-1 bg-transparent" />
-              <div
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                  i <= index
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-stone-200 text-stone-500'
-                }`}
-              >
-                {i <= index ? <Check size={14} aria-hidden="true" /> : i + 1}
-              </div>
-              <div
-                className={`h-0.5 flex-1 ${
-                  i < index ? 'bg-indigo-600' : 'bg-stone-200'
-                } ${i === steps.length - 1 ? 'invisible' : ''}`}
-              />
-            </div>
-            <span className="mt-2 text-center text-[9px] font-medium text-stone-500 sm:text-[10px]">
-              {step.label}
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+function getProgressStepIndex(item: OrderItemRow, orderStatusVal: string): number {
+  if (orderStatusVal === 'cancelled' || ['cancelled', 'rejected'].includes(item.status)) {
+    return -1;
+  }
+  if (orderStatusVal === 'awaiting_payment' || item.status === 'awaiting_payment') {
+    return 0;
+  }
+  if (item.purchase_type === 'workshop') {
+    if (item.status === 'attended') return 2;
+    if (['accepted', 'processing', 'confirmed'].includes(item.status)) return 1;
+    return 0;
+  }
+  if (item.status === 'received') return 3;
+  if (item.status === 'shipped' || item.status === 'delivered' || item.shipment_status === 'delivered') return 2;
+  if (['accepted', 'processing', 'preparing', 'ready_to_ship'].includes(item.status)) return 1;
+  return 0;
 }
+
+// ---------------------------------------------------------------------------
+// Subcomponents
+// ---------------------------------------------------------------------------
 
 function SummaryCard({
   label,
+  helper,
   value,
   icon,
-  color,
+  active,
+  onClick,
 }: {
   label: string;
+  helper: string;
   value: number;
   icon: ReactNode;
-  color: string;
+  active: boolean;
+  onClick: () => void;
 }) {
   return (
-    <div className="rounded-2xl border border-[#E8DCCB] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+    <button
+      type="button"
+      onClick={onClick}
+      className={`group rounded-2xl border p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-md ${
+        active
+          ? 'border-crimson-600 bg-ochre-50/70 ring-2 ring-crimson-500/15'
+          : 'border-abaca-200 bg-white hover:border-ochre-400'
+      }`}
+    >
       <div className="flex items-center justify-between">
-        <span className={`flex h-10 w-10 items-center justify-center rounded-xl text-xl ${color}`}>
+        <span
+          className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+            active
+              ? 'bg-crimson-600 text-white'
+              : 'bg-ochre-50 text-ochre-800 group-hover:bg-ochre-100'
+          }`}
+        >
           {icon}
         </span>
-        <span className="text-2xl font-bold tabular-nums text-[#3D3028]">
+        <span className="font-sans tabular-nums text-2xl font-bold tabular-nums text-charcoal-900">
           {value}
         </span>
       </div>
-      <p className="mt-3 text-xs font-semibold text-[#71675F]">{label}</p>
+      <p className="mt-3 text-xs font-bold text-charcoal-900">{label}</p>
+      <p className="mt-0.5 text-[11px] text-abaca-700">{helper}</p>
+    </button>
+  );
+}
+
+function ItemProgressBar({ item, orderStatusVal }: { item: OrderItemRow; orderStatusVal: string }) {
+  const stepIndex = getProgressStepIndex(item, orderStatusVal);
+  if (stepIndex < 0) return null;
+
+  const steps =
+    item.purchase_type === 'workshop'
+      ? ['Booked', 'Confirmed', 'Attended']
+      : ['Placed', 'Preparing', 'On the Way', 'Received'];
+
+  return (
+    <div className="mt-3 rounded-xl border border-abaca-100 bg-canvas px-3 py-2.5">
+      <div className="flex items-center justify-between gap-2">
+        {steps.map((stepLabel, idx) => {
+          const completed = idx <= stepIndex;
+          const isCurrent = idx === stepIndex;
+          return (
+            <div key={stepLabel} className="flex flex-1 items-center gap-1.5">
+              <span
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                  completed
+                    ? 'bg-crimson-600 text-white'
+                    : 'border border-abaca-300 bg-white text-abaca-700'
+                }`}
+              >
+                {completed ? <Check size={11} aria-hidden="true" /> : idx + 1}
+              </span>
+              <span
+                className={`truncate text-[11px] ${
+                  isCurrent
+                    ? 'font-bold text-crimson-700'
+                    : completed
+                    ? 'font-semibold text-charcoal-800'
+                    : 'text-abaca-700'
+                }`}
+              >
+                {stepLabel}
+              </span>
+              {idx < steps.length - 1 && (
+                <span
+                  aria-hidden="true"
+                  className={`hidden h-0.5 flex-1 rounded-full sm:block ${
+                    idx < stepIndex ? 'bg-crimson-600' : 'bg-abaca-200'
+                  }`}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Main Component
+// ---------------------------------------------------------------------------
 
 export default function OrdersClient({
   initial,
@@ -312,6 +416,8 @@ export default function OrdersClient({
   const router = useRouter();
 
   const [rows, setRows] = useState(initial);
+  const rowsRef = useRef(rows);
+  const refreshPendingRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [reviewing, setReviewing] = useState<number | null>(null);
   const [rating, setRating] = useState(5);
@@ -324,11 +430,95 @@ export default function OrdersClient({
   const [filter, setFilter] = useState<FilterKey>('all');
   const [search, setSearch] = useState('');
   const [expandedOrders, setExpandedOrders] = useState<number[]>([]);
+  const [expandedActivityIds, setExpandedActivityIds] = useState<number[]>([]);
 
-  const [cancellingOrder, setCancellingOrder] =
-    useState<OrderRow | null>(null);
+  const [cancellingOrder, setCancellingOrder] = useState<OrderRow | null>(null);
   const [cancelReason, setCancelReason] = useState(CANCELLATION_REASONS[0]);
   const [customReason, setCustomReason] = useState('');
+
+  useEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
+
+  useEffect(() => {
+    setRows(initial);
+    refreshPendingRef.current = false;
+  }, [initial]);
+
+  const shouldWatchFulfillment = rows.some((order) =>
+    order.items.some(
+      (item) =>
+        item.purchase_type !== 'workshop' &&
+        !['received', 'cancelled', 'rejected'].includes(item.status)
+    )
+  );
+
+  useEffect(() => {
+    if (!shouldWatchFulfillment) return;
+    let active = true;
+    let requestInFlight = false;
+
+    async function checkFulfillmentProgress() {
+      if (
+        !active ||
+        requestInFlight ||
+        document.visibilityState !== 'visible' ||
+        refreshPendingRef.current
+      ) {
+        return;
+      }
+
+      requestInFlight = true;
+      try {
+        const response = await fetch('/api/customer/account/orders/progress', {
+          cache: 'no-store',
+        });
+        if (!response.ok) throw new Error(`Progress check failed with HTTP ${response.status}.`);
+        const data = (await response.json()) as {
+          items?: Array<{ id: number; status: string; shipment_status: string | null }>;
+        };
+        if (!Array.isArray(data.items)) {
+          throw new Error('Progress check returned an invalid response.');
+        }
+
+        const latestById = new Map(data.items.map((item) => [item.id, item]));
+        const hasChanged = rowsRef.current.some((order) =>
+          order.items.some((item) => {
+            const latest = latestById.get(item.id);
+            return (
+              latest !== undefined &&
+              (latest.status !== item.status ||
+                latest.shipment_status !== (item.shipment_status ?? null))
+            );
+          })
+        );
+
+        if (hasChanged) {
+          refreshPendingRef.current = true;
+          router.refresh();
+        }
+      } catch (error) {
+        console.error('[customer-orders] failed to check fulfillment progress:', error);
+      } finally {
+        requestInFlight = false;
+      }
+    }
+
+    const interval = window.setInterval(() => void checkFulfillmentProgress(), 10_000);
+    const checkWhenVisible = () => {
+      if (document.visibilityState === 'visible') void checkFulfillmentProgress();
+    };
+    window.addEventListener('focus', checkWhenVisible);
+    document.addEventListener('visibilitychange', checkWhenVisible);
+    void checkFulfillmentProgress();
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', checkWhenVisible);
+      document.removeEventListener('visibilitychange', checkWhenVisible);
+    };
+  }, [router, shouldWatchFulfillment]);
 
   // Automatically open the review form requested by the dashboard.
   useEffect(() => {
@@ -354,17 +544,18 @@ export default function OrdersClient({
     });
   }, [rows, targetReviewItemId, targetOrderId]);
 
-  // Live order summary.
-  const summary = useMemo(() => {
+  // Live order counts per filter & summary card.
+  const counts = useMemo(() => {
     const allItems = rows.flatMap((r) => r.items);
-
     return {
-      total: rows.length,
-      processing: rows.filter((r) =>
-        orderMatchesFilter(r, 'processing')
-      ).length,
+      all: rows.length,
+      to_pay: rows.filter((r) => orderMatchesFilter(r, 'to_pay')).length,
+      processing: rows.filter((r) => orderMatchesFilter(r, 'processing')).length,
       shipped: rows.filter((r) => orderMatchesFilter(r, 'shipped')).length,
-      review: allItems.filter(isToReview).length,
+      completed: rows.filter((r) => orderMatchesFilter(r, 'completed')).length,
+      to_review: rows.filter((r) => orderMatchesFilter(r, 'to_review')).length,
+      to_review_items: allItems.filter(isToReview).length,
+      cancelled: rows.filter((r) => orderMatchesFilter(r, 'cancelled')).length,
     };
   }, [rows]);
 
@@ -391,6 +582,14 @@ export default function OrdersClient({
     );
   }
 
+  function toggleActivity(itemId: number) {
+    setExpandedActivityIds((previous) =>
+      previous.includes(itemId)
+        ? previous.filter((id) => id !== itemId)
+        : [...previous, itemId]
+    );
+  }
+
   async function receive(itemId: number) {
     setBusy(true);
     setMsg(null);
@@ -414,9 +613,7 @@ export default function OrdersClient({
         previous.map((order) => ({
           ...order,
           items: order.items.map((item) =>
-            item.id === itemId
-              ? { ...item, status: 'received' }
-              : item
+            item.id === itemId ? { ...item, status: 'received' } : item
           ),
         }))
       );
@@ -550,35 +747,45 @@ export default function OrdersClient({
   }
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-7 font-sans">
       {/* PAGE HEADER */}
       <section className="relative overflow-hidden rounded-2xl border border-[#E8DCCB] bg-white p-6 shadow-sm sm:p-8">
-        <div className="absolute -right-10 -top-12 h-48 w-48 rounded-full bg-[#F8EEDC] opacity-70" />
-        <div className="absolute -right-2 bottom-0 h-24 w-24 rounded-full border-[14px] border-[#F3E5CD] opacity-50" />
+        <div
+          aria-hidden="true"
+          className="absolute -right-10 -top-12 h-48 w-48 rounded-full bg-[#F8EEDC] opacity-70"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute -right-2 bottom-0 h-24 w-24 rounded-full border-[14px] border-[#F3E5CD] opacity-50"
+        />
 
-        <div className="relative z-10">
-          <h1 className="mt-3 font-serif text-3xl font-bold text-[#3D3028] sm:text-4xl">
-          My Orders & Purchases
-          </h1>
+        <div className="relative z-10 flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-[#80500D]">
+              Customer Account · Orders
+            </p>
+            <h1 className="mt-2 font-serif text-3xl font-bold text-[#3D3028] sm:text-4xl">
+              My Orders &amp; Purchases
+            </h1>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#71675F]">
+              Track your handcrafted orders, finish awaiting GCash payments, confirm deliveries, and view official receipts.
+            </p>
+          </div>
 
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#71675F]">
-            Keep track of your indigenous crafts, deliveries, and cultural
-            workshop bookings all in one place.
-          </p>
-
-          <div className="mt-5 flex flex-wrap gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/customer/browse"
               className="inline-flex items-center gap-2 rounded-lg bg-[#8B0000] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#6F0000]"
             >
-              Explore Crafts <ArrowRight size={14} aria-hidden="true" />
+              <span>Explore Crafts</span>
             </Link>
 
             <Link
               href="/customer/account/bookings"
               className="inline-flex items-center gap-2 rounded-lg border border-[#D6B56D] bg-white px-5 py-2.5 text-xs font-bold text-[#8B0000] transition hover:bg-[#FFF5E4]"
             >
-              My Workshops
+              <CalendarDays size={14} aria-hidden="true" />
+              <span>My Workshops</span>
             </Link>
           </div>
         </div>
@@ -590,20 +797,22 @@ export default function OrdersClient({
           role="status"
           className={`flex items-start gap-3 rounded-xl border p-4 text-sm font-medium ${
             msg.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : 'border-red-200 bg-red-50 text-red-800'
+              ? 'border-ochre-300 bg-ochre-50 text-ochre-900'
+              : 'border-crimson-200 bg-crimson-50 text-crimson-800'
           }`}
         >
-          <span>
-            {msg.type === 'success'
-              ? <CheckCircle2 size={18} aria-hidden="true" />
-              : <AlertTriangle size={18} aria-hidden="true" />}
+          <span className="mt-0.5 shrink-0">
+            {msg.type === 'success' ? (
+              <CheckCircle2 size={18} aria-hidden="true" />
+            ) : (
+              <AlertTriangle size={18} aria-hidden="true" />
+            )}
           </span>
           <p className="flex-1">{msg.text}</p>
           <button
             type="button"
             onClick={() => setMsg(null)}
-            className="font-bold"
+            className="rounded p-0.5 font-bold hover:bg-black/5"
             aria-label="Dismiss message"
           >
             <X size={16} aria-hidden="true" />
@@ -611,237 +820,308 @@ export default function OrdersClient({
         </div>
       )}
 
-      {/* ORDER SUMMARY */}
-      <section>
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <h2 className="font-serif text-xl font-bold text-[#3D3028]">
-              Order Overview
-            </h2>
-            <p className="mt-1 text-xs text-[#71675F]">
-              A quick look at your purchases.
+      {/* AWAITING PAYMENT ALERT BANNER */}
+      {counts.to_pay > 0 && filter !== 'to_pay' && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-crimson-200 bg-crimson-50/70 px-4 py-3.5 text-xs sm:px-5">
+          <div className="flex items-center gap-2.5 text-crimson-800">
+            <CreditCard size={18} className="shrink-0 text-crimson-700" aria-hidden="true" />
+            <p className="font-semibold">
+              You have <strong>{counts.to_pay}</strong> order{counts.to_pay > 1 ? 's' : ''} waiting for GCash payment before preparation begins.
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => setFilter('to_pay')}
+            className="inline-flex items-center gap-1 rounded-lg bg-crimson-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-crimson-700"
+          >
+            <span>View To Pay</span>
+          </button>
+        </div>
+      )}
+
+      {/* ORDER OVERVIEW (Interactive Click-to-Filter Cards) */}
+      <section>
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-serif text-xl font-bold text-charcoal-900">
+              Order Overview
+            </h2>
+            <p className="mt-0.5 text-xs text-charcoal-500">
+              Tap any card below to filter your orders by stage.
+            </p>
+          </div>
+          {filter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setFilter('all')}
+              className="text-xs font-bold text-crimson-700 hover:underline"
+            >
+              Show all orders
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <SummaryCard
             label="Total Orders"
-            value={summary.total}
-            icon={<ShoppingBag size={20} aria-hidden="true" />}
-            color="bg-[#FFF3DE]"
+            helper="All placed purchases"
+            value={counts.all}
+            icon={<ShoppingBag size={19} aria-hidden="true" />}
+            active={filter === 'all'}
+            onClick={() => setFilter('all')}
           />
           <SummaryCard
             label="Processing"
-            value={summary.processing}
-            icon={<Package size={20} aria-hidden="true" />}
-            color="bg-blue-50"
+            helper="Being crafted or packed"
+            value={counts.processing}
+            icon={<Package size={19} aria-hidden="true" />}
+            active={filter === 'processing'}
+            onClick={() => setFilter(filter === 'processing' ? 'all' : 'processing')}
           />
           <SummaryCard
             label="On the Way"
-            value={summary.shipped}
-            icon={<Truck size={20} aria-hidden="true" />}
-            color="bg-indigo-50"
+            helper="With courier for delivery"
+            value={counts.shipped}
+            icon={<Truck size={19} aria-hidden="true" />}
+            active={filter === 'shipped'}
+            onClick={() => setFilter(filter === 'shipped' ? 'all' : 'shipped')}
           />
           <SummaryCard
             label="Items to Review"
-            value={summary.review}
-            icon={<Triangle size={20} aria-hidden="true" />}
-            color="bg-emerald-50"
+            helper="Share your feedback"
+            value={counts.to_review_items}
+            icon={<Triangle size={19} aria-hidden="true" />}
+            active={filter === 'to_review'}
+            onClick={() => setFilter(filter === 'to_review' ? 'all' : 'to_review')}
           />
         </div>
       </section>
 
-      {/* ORDER LIST */}
+      {/* PURCHASE HISTORY & FILTERS */}
       <section className="space-y-4">
-        <div>
-          <h2 className="font-serif text-xl font-bold text-[#3D3028]">
-            Your Purchase History
-          </h2>
-          <p className="mt-1 text-xs text-[#71675F]">
-            Search, filter, and manage your orders.
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="font-serif text-xl font-bold text-charcoal-900">
+              Your Purchase History
+            </h2>
+            <p className="mt-0.5 text-xs text-charcoal-500">
+              Search by order number or craft name, track progress, and download receipts.
+            </p>
+          </div>
+
+          <p className="text-xs text-abaca-700">
+            Showing <strong className="text-charcoal-900">{filteredOrders.length}</strong> of{' '}
+            {rows.length} order{rows.length === 1 ? '' : 's'}
           </p>
         </div>
 
-        {/* SEARCH */}
+        {/* SEARCH BAR */}
         <div className="relative">
-          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[#9A8F84]">
-            <Search size={18} aria-hidden="true" />
+          <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-abaca-700">
+            <Search size={17} aria-hidden="true" />
           </span>
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by order number or product name..."
-            className="w-full rounded-xl border border-[#E8DCCB] bg-white py-3 pl-11 pr-4 text-sm text-[#3D3028] outline-none transition placeholder:text-[#A69B90] focus:border-[#B78B45] focus:ring-2 focus:ring-[#D6B56D]/20"
+            placeholder="Search by order number (e.g. 42) or product name..."
+            className="w-full rounded-xl border border-abaca-200 bg-white py-3 pl-11 pr-10 text-sm text-charcoal-900 outline-none transition placeholder:text-abaca-500 focus:border-ochre-600 focus:ring-2 focus:ring-ochre-500/20"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-abaca-700 hover:bg-canvas hover:text-charcoal-900"
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
-        {/* FILTER TABS */}
-        <div className="flex gap-2 overflow-x-auto pb-2">
+        {/* FILTER TABS WITH LIVE COUNTS */}
+        <div className="flex gap-2 overflow-x-auto pb-1 touch-scroll">
           {FILTERS.map((item) => {
             const active = filter === item.key;
+            const tabCount = counts[item.key];
 
             return (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => setFilter(item.key)}
-                className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition ${
                   active
-                    ? 'border-[#8B0000] bg-[#8B0000] text-white shadow-sm'
-                    : 'border-[#E8DCCB] bg-white text-[#71675F] hover:border-[#D6B56D] hover:bg-[#FFF9EF]'
+                    ? 'border-crimson-600 bg-crimson-600 text-white shadow-xs'
+                    : 'border-abaca-200 bg-white text-charcoal-700 hover:border-ochre-400 hover:bg-ochre-50'
                 }`}
               >
-                {item.label}
+                <span>{item.label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-sans tabular-nums text-[10px] ${
+                    active
+                      ? 'bg-white/20 text-white'
+                      : 'bg-canvas text-abaca-700'
+                  }`}
+                >
+                  {tabCount}
+                </span>
               </button>
             );
           })}
         </div>
 
-        {/* RESULTS COUNT */}
-        <div className="flex items-center justify-between text-xs text-[#8A7D71]">
-          <span>
-            Showing <strong className="text-[#3D3028]">{filteredOrders.length}</strong>{' '}
-            of {rows.length} orders
-          </span>
-
-          {(search || filter !== 'all') && (
+        {(search || filter !== 'all') && (
+          <div className="flex justify-end">
             <button
               type="button"
               onClick={() => {
                 setSearch('');
                 setFilter('all');
               }}
-              className="font-semibold text-[#8B0000] underline"
+              className="text-xs font-bold text-crimson-700 hover:underline"
             >
-              Clear filters
+              Reset search &amp; filters
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* ORDER CARDS */}
         {filteredOrders.length > 0 ? (
           <div className="space-y-4">
             {filteredOrders.map((order) => {
               const canCancel =
-                order.status === 'pending' ||
-                order.status === 'awaiting_payment';
-
+                order.status === 'pending' || order.status === 'awaiting_payment';
+              const isAwaitingPayment = order.status === 'awaiting_payment';
               const hasWorkshop = order.items.some(
-                (item) =>
-                  item.purchase_type === 'workshop' || item.ticket_code
+                (item) => item.purchase_type === 'workshop' || item.ticket_code
               );
-
               const expanded = expandedOrders.includes(order.id);
               const status = orderStatus(order);
+              const guidance = getOrderGuidance(order);
+
+              const primaryItem = order.items[0];
+              const orderName = primaryItem
+                ? order.items.length > 1
+                  ? `${primaryItem.name} + ${order.items.length - 1} more item${order.items.length - 1 > 1 ? 's' : ''}`
+                  : primaryItem.name
+                : 'Order details';
+              const productImage = getProductImage(primaryItem?.image_path);
 
               return (
                 <article
                   key={order.id}
-                  className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:shadow-md ${
+                  className={`overflow-hidden rounded-2xl border bg-white shadow-xs transition hover:shadow-md ${
                     targetOrderId === order.id && targetReviewItemId
-                      ? 'border-[#D6B56D] ring-2 ring-[#D6B56D]/30'
-                      : 'border-[#E8DCCB]'
+                      ? 'border-ochre-500 ring-2 ring-ochre-400/30'
+                      : 'border-abaca-200'
                   }`}
                 >
                   {/* ORDER HEADER */}
-<div className="border-b border-[#F0E8DD] bg-[#FFFDFA] p-4 sm:p-5">
-  {(() => {
-    const primaryItem = order.items[0];
+                  <div className="border-b border-abaca-100 bg-canvas/70 p-4 sm:p-5">
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex min-w-0 items-center gap-4">
+                        <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-abaca-200 bg-ecru sm:h-20 sm:w-20">
+                          {productImage ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={productImage}
+                              alt={orderName}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center text-ochre-700">
+                              <Package size={28} aria-hidden="true" />
+                            </div>
+                          )}
+                        </div>
 
-    const orderName = primaryItem
-      ? order.items.length > 1
-        ? `${primaryItem.name} + ${order.items.length - 1} more item(s)`
-        : primaryItem.name
-      : 'Order details';
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-md border border-abaca-300 bg-white px-2 py-0.5 font-sans tabular-nums text-[11px] font-bold text-charcoal-800">
+                              Order #{order.id}
+                            </span>
 
-    const productImage = getProductImage(primaryItem?.image_path);
+                            {hasWorkshop && (
+                              <span className="rounded-full border border-ochre-300 bg-ochre-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ochre-900">
+                                Cultural Workshop
+                              </span>
+                            )}
+                          </div>
 
-    return (
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        {/* ORDER IMAGE AND INFORMATION */}
-        <div className="flex min-w-0 items-center gap-4">
-          <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-[#E8DCCB] bg-[#F5EBDD]">
-            {productImage ? (
-              <img
-                src={productImage}
-                alt={orderName}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center text-3xl">
-                <Package size={30} aria-hidden="true" />
-              </div>
-            )}
-          </div>
+                          <h3 className="break-words text-base font-bold text-charcoal-900">
+                            {orderName}
+                          </h3>
 
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="break-words text-base font-bold text-[#3D3028]">
-                {orderName}
-              </h3>
+                          <p className="text-xs text-abaca-700">
+                            {formatDate(order.created_at)} · {formatPaymentMethod(order.method)} ·{' '}
+                            {order.items.length} item{order.items.length === 1 ? '' : 's'}
+                          </p>
+                        </div>
+                      </div>
 
-              {hasWorkshop && (
-                <span className="rounded-full border border-[#D6B56D] bg-[#FFF4DF] px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide text-[#80500D]">
-                  Cultural Workshop
-                </span>
-              )}
-            </div>
+                      {/* STATUS BADGE & QUICK ACTIONS */}
+                      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                        <span
+                          className={`rounded-full border px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide ${statusStyle(status)}`}
+                        >
+                          {status}
+                        </span>
 
-            <p className="mt-1.5 text-xs text-[#8A7D71]">
-              Ordered on {formatDate(order.created_at)}
-            </p>
+                        {isAwaitingPayment && order.method === 'gcash' && (
+                          <Link
+                            href={`/payment/gcash/${order.id}`}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-crimson-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-crimson-700"
+                          >
+                            <CreditCard size={13} aria-hidden="true" />
+                            <span>Pay Now (GCash)</span>
+                          </Link>
+                        )}
 
-            <p className="mt-1 text-xs text-[#8A7D71]">
-              Payment: {order.method === 'gcash' ? 'GCash' : 'Cash on Delivery'}
-              {' · '}
-              {order.items.length} item(s)
-            </p>
+                        <Link
+                          href={`/order/receipt/${order.id}`}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-abaca-300 bg-white px-3 py-2 text-xs font-bold text-charcoal-800 transition hover:border-ochre-500 hover:bg-ochre-50"
+                        >
+                          <ReceiptText size={13} className="text-ochre-700" aria-hidden="true" />
+                          <span>{hasWorkshop ? 'Receipt & Ticket' : 'Receipt'}</span>
+                        </Link>
 
-            <p className="mt-1 text-xs font-bold text-[#8B0000]">
-              {peso(order.total)}
-            </p>
-          </div>
-        </div>
+                        {canCancel && (
+                          <button
+                            type="button"
+                            onClick={() => setCancellingOrder(order)}
+                            className="rounded-lg border border-crimson-200 bg-white px-3 py-2 text-xs font-bold text-crimson-700 transition hover:bg-crimson-50"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </div>
+                    </div>
 
-        {/* ORDER STATUS AND ACTIONS */}
-        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-          <span
-            className={`rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide ${statusStyle(status)}`}
-          >
-            {status}
-          </span>
-
-          <Link
-            href={`/order/receipt/${order.id}`}
-            className="rounded-lg border border-[#D8C8B5] bg-white px-3 py-2 text-xs font-semibold text-[#5A4030] transition hover:bg-[#FFF5E4]"
-          >
-            Receipt <ArrowUpRight size={13} aria-hidden="true" />
-          </Link>
-
-          {canCancel && (
-            <button
-              type="button"
-              onClick={() => setCancellingOrder(order)}
-              className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-50"
-            >
-              Cancel Order
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  })()}
-</div>
+                    {/* PLAIN-LANGUAGE GUIDANCE */}
+                    {guidance && (
+                      <div
+                        className={`mt-3 rounded-xl border px-3.5 py-2 text-xs font-medium ${
+                          guidance.tone === 'crimson'
+                            ? 'border-crimson-200 bg-crimson-50/70 text-crimson-800'
+                            : guidance.tone === 'ochre'
+                            ? 'border-ochre-200 bg-ochre-50/80 text-ochre-900'
+                            : 'border-abaca-200 bg-white text-charcoal-600'
+                        }`}
+                      >
+                        {guidance.text}
+                      </div>
+                    )}
+                  </div>
 
                   {/* PURCHASED ITEMS */}
-                  <div className="divide-y divide-[#F0E8DD] px-4 sm:px-5">
+                  <div className="divide-y divide-abaca-100 px-4 sm:px-5">
                     {order.items.map((item) => {
                       const isBundle = item.purchase_type === 'bundle';
                       const isWorkshop = item.purchase_type === 'workshop';
                       const needsReview = isToReview(item);
                       const isReviewing = reviewing === item.id;
+                      const showActivity = expandedActivityIds.includes(item.id);
 
                       return (
                         <div
@@ -852,114 +1132,171 @@ export default function OrdersClient({
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <p className="text-sm font-bold text-[#3D3028]">
+                                <p className="text-sm font-bold text-charcoal-900">
                                   {item.name}
                                 </p>
 
                                 {isBundle && (
-                                  <span className="rounded-full bg-[#F3E5CD] px-2 py-0.5 text-[9px] font-bold text-[#80500D]">
+                                  <span className="rounded-full border border-ochre-300 bg-ochre-50 px-2 py-0.5 text-[10px] font-bold text-ochre-900">
                                     Craft + Workshop Bundle
                                   </span>
                                 )}
 
                                 {isWorkshop && (
-                                  <span className="rounded-full bg-purple-50 px-2 py-0.5 text-[9px] font-bold text-purple-700">
-                                    Workshop
+                                  <span className="rounded-full border border-ochre-300 bg-ochre-50 px-2 py-0.5 text-[10px] font-bold text-ochre-900">
+                                    Workshop Pass
                                   </span>
                                 )}
                               </div>
 
-                              <p className="mt-1 text-xs text-[#8A7D71]">
-                                Quantity: {item.qty}
-                                {item.selected_variant
-                                  ? ` · ${item.selected_variant}`
-                                  : ''}
+                              <p className="mt-1 text-xs text-abaca-700">
+                                Qty: <strong className="text-charcoal-800">{item.qty}</strong>
+                                {item.selected_variant ? ` · ${item.selected_variant}` : ''}
                               </p>
 
                               {item.ticket_code && (
-                                <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#E8DCCB] bg-[#FFF9EF] px-2.5 py-1 font-mono text-[10px] font-bold text-[#80500D]">
+                                <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-ochre-200 bg-ochre-50 px-2.5 py-1 font-sans tabular-nums text-[11px] font-bold text-ochre-900">
                                   <Ticket size={13} aria-hidden="true" />
-                                  {item.ticket_code}
+                                  <span>{item.ticket_code}</span>
                                 </p>
                               )}
 
                               {item.attendee_name && (
-                                <p className="mt-1 text-xs text-[#71675F]">
-                                  Attendee: {item.attendee_name}
+                                <p className="mt-1 text-xs text-charcoal-600">
+                                  Attendee: <strong className="text-charcoal-900">{item.attendee_name}</strong>
                                 </p>
                               )}
                             </div>
 
                             <div className="shrink-0 text-right">
-                              <p className="text-sm font-bold text-[#8B0000]">
+                              <p className="font-sans tabular-nums text-sm font-bold text-crimson-700">
                                 {peso(item.price * item.qty)}
                               </p>
                               {item.qty > 1 && (
-                                <p className="mt-1 text-[10px] text-[#8A7D71]">
+                                <p className="mt-0.5 font-sans tabular-nums text-[11px] text-abaca-700">
                                   {item.qty} × {peso(item.price)}
                                 </p>
                               )}
                             </div>
                           </div>
 
-                          {/* ITEM ACTIONS */}
-                          <div className="mt-3 flex flex-wrap items-center gap-2">
-                            {item.status === 'shipped' && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => receive(item.id)}
-                                className="rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-800 disabled:opacity-50"
-                              >
-                                {busy ? 'Please wait...' : <><Check size={14} aria-hidden="true" /> Confirm Received</>}
-                              </button>
-                            )}
+                          {/* VISUAL PROGRESS BAR */}
+                          <ItemProgressBar item={item} orderStatusVal={order.status} />
 
-                            {needsReview && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setReviewing(item.id);
-                                  setRating(5);
-                                  setComment('');
-                                }}
-                                className="rounded-lg bg-[#8B0000] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#6F0000]"
+                          {/* WORKSHOP SESSION DETAILS */}
+                          {item.selected_session && (
+                            <div className="mt-3 rounded-xl border border-ochre-200 bg-ochre-50/70 p-3 text-xs">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-ochre-900">
+                                Scheduled Workshop Session
+                              </p>
+                              <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-charcoal-800">
+                                <span className="inline-flex items-center gap-1 font-semibold">
+                                  <CalendarDays size={13} className="text-ochre-700" aria-hidden="true" />
+                                  {item.selected_session.date}
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-charcoal-600">
+                                  <Clock3 size={13} className="text-ochre-700" aria-hidden="true" />
+                                  {item.selected_session.time_start} – {item.selected_session.time_end}
+                                </span>
+                                {item.selected_session.location && (
+                                  <span className="inline-flex items-center gap-1 text-charcoal-600">
+                                    <MapPin size={13} className="text-ochre-700" aria-hidden="true" />
+                                    {item.selected_session.location}
+                                  </span>
+                                )}
+                              </div>
+                              <Link
+                                href={`/order/receipt/${order.id}#ticket-${item.id}`}
+                                className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-crimson-700 hover:underline"
                               >
-                                <MessageSquareQuote size={14} aria-hidden="true" /> Leave a Review
-                              </button>
-                            )}
+                                <span>Open Booking Receipt &amp; Map</span>
+                              </Link>
+                            </div>
+                          )}
 
-                            {item.rating != null && (
-                              <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700">
-                                <TriangleRating value={item.rating} size={11} />
-                                Reviewed
+                          {/* ITEM ACTIONS & ACTIVITY TOGGLE */}
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {canConfirmReceipt(item) && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => receive(item.id)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-crimson-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-crimson-700 disabled:opacity-50"
+                                >
+                                  <Check size={14} aria-hidden="true" />
+                                  <span>{busy ? 'Please wait...' : 'Confirm Item Received'}</span>
+                                </button>
+                              )}
+
+                              {needsReview && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setReviewing(item.id);
+                                    setRating(5);
+                                    setComment('');
+                                  }}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-ochre-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-ochre-700"
+                                >
+                                  <MessageSquareQuote size={14} aria-hidden="true" />
+                                  <span>Leave a Review</span>
+                                </button>
+                              )}
+
+                              {item.rating != null && (
+                                <span className="inline-flex items-center gap-1.5 rounded-lg border border-ochre-300 bg-ochre-50 px-3 py-1.5 text-xs font-bold text-ochre-900">
+                                  <TriangleRating value={item.rating} size={11} />
+                                  <span>Reviewed</span>
+                                </span>
+                              )}
+
+                              <span
+                                className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold capitalize ${statusStyle(
+                                  item.status.replace(/_/g, ' ')
+                                )}`}
+                              >
+                                {item.status.replace(/_/g, ' ')}
                               </span>
-                            )}
+                            </div>
 
-                            <span className="text-[10px] text-[#8A7D71]">
-                              {item.status.replace(/_/g, ' ')}
-                            </span>
+                            {item.activity.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => toggleActivity(item.id)}
+                                aria-expanded={showActivity}
+                                className="inline-flex items-center gap-1 rounded-lg border border-abaca-200 bg-canvas px-2.5 py-1.5 text-[11px] font-bold text-charcoal-700 transition hover:border-ochre-400 hover:bg-ochre-50"
+                              >
+                                <History size={12} className="text-ochre-700" aria-hidden="true" />
+                                <span>{showActivity ? 'Hide Activity' : `Track Activity (${item.activity.length})`}</span>
+                                {showActivity ? (
+                                  <ChevronUp size={13} aria-hidden="true" />
+                                ) : (
+                                  <ChevronDown size={13} aria-hidden="true" />
+                                )}
+                              </button>
+                            )}
                           </div>
 
                           {/* REVIEW FORM */}
                           {isReviewing && (
-                            <div className="mt-4 rounded-xl border border-[#D6B56D] bg-[#FFFBF3] p-4">
+                            <div className="mt-4 rounded-xl border border-ochre-300 bg-ochre-50/50 p-4">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
-                                  <h4 className="text-sm font-bold text-[#3D3028]">
+                                  <h4 className="text-sm font-bold text-charcoal-900">
                                     Review this item
                                   </h4>
-                                  <p className="mt-1 text-xs text-[#71675F]">
+                                  <p className="mt-0.5 text-xs text-charcoal-500">
                                     Share your experience with {item.name}.
                                   </p>
                                 </div>
 
-                                <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[9px] font-bold text-emerald-700">
+                                <span className="rounded-full border border-ochre-300 bg-white px-2.5 py-1 font-sans tabular-nums text-[10px] font-bold text-ochre-900">
                                   ORDER #{order.id}
                                 </span>
                               </div>
 
-                              <p className="mb-2 mt-4 text-xs font-semibold text-[#5A4030]">
+                              <p className="mb-2 mt-4 text-xs font-bold text-charcoal-800">
                                 Your rating
                               </p>
 
@@ -970,9 +1307,9 @@ export default function OrdersClient({
                               <textarea
                                 value={comment}
                                 onChange={(e) => setComment(e.target.value)}
-                                rows={4}
+                                rows={3}
                                 placeholder="Tell us what you liked about this craft or your experience with the artisan..."
-                                className="mt-4 w-full resize-y rounded-xl border border-[#E8DCCB] bg-white p-3 text-sm text-[#3D3028] outline-none placeholder:text-[#A69B90] focus:border-[#B78B45] focus:ring-2 focus:ring-[#D6B56D]/20"
+                                className="mt-3 w-full resize-y rounded-xl border border-abaca-300 bg-white p-3 text-sm text-charcoal-900 outline-none placeholder:text-abaca-500 focus:border-ochre-600 focus:ring-2 focus:ring-ochre-500/20"
                               />
 
                               <div className="mt-3 flex flex-wrap justify-end gap-2">
@@ -980,7 +1317,7 @@ export default function OrdersClient({
                                   type="button"
                                   disabled={busy}
                                   onClick={() => setReviewing(null)}
-                                  className="rounded-lg border border-[#D8C8B5] bg-white px-4 py-2 text-xs font-semibold text-[#5A4030] hover:bg-[#F8F0E5]"
+                                  className="rounded-lg border border-abaca-300 bg-white px-4 py-2 text-xs font-bold text-charcoal-700 hover:bg-canvas"
                                 >
                                   Cancel
                                 </button>
@@ -989,59 +1326,50 @@ export default function OrdersClient({
                                   type="button"
                                   disabled={busy}
                                   onClick={() => submitReview(item.id)}
-                                  className="rounded-lg bg-[#8B0000] px-5 py-2 text-xs font-bold text-white transition hover:bg-[#6F0000] disabled:opacity-50"
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-crimson-600 px-5 py-2 text-xs font-bold text-white transition hover:bg-crimson-700 disabled:opacity-50"
                                 >
-                                  {busy ? 'Submitting...' : <>Submit Review <ArrowRight size={13} aria-hidden="true" /></>}
+                                  <span>{busy ? 'Submitting...' : 'Submit Review'}</span>
                                 </button>
                               </div>
                             </div>
                           )}
 
-                          {/* WORKSHOP SESSION */}
-                          {item.selected_session && (
-                            <div className="mt-3 rounded-xl border border-[#E8DCCB] bg-[#FFF9EF] p-3">
-                              <p className="text-[10px] font-bold uppercase tracking-wide text-[#80500D]">
-                                Scheduled Workshop Session
-                              </p>
-
-                              <p className="mt-1 text-xs font-semibold text-[#3D3028]">
-                                <CalendarDays size={13} aria-hidden="true" className="mr-1 inline-block" />
-                                {item.selected_session.date}
-                              </p>
-
-                              <p className="mt-1 text-xs text-[#71675F]">
-                                <Clock3 size={13} aria-hidden="true" className="mr-1 inline-block" />
-                                {item.selected_session.time_start} –{' '}
-                                {item.selected_session.time_end}
-                              </p>
-
-                              {item.selected_session.location && (
-                                <p className="mt-1 text-xs text-[#71675F]">
-                                  <MapPin size={13} aria-hidden="true" className="mr-1 inline-block" />
-                                  {item.selected_session.location}
-                                </p>
-                              )}
-
-                              <Link
-                                href={`/order/success/${order.id}#venue-guide`}
-                                className="mt-3 inline-flex items-center gap-1 text-[11px] font-bold text-[#8B0000] hover:underline"
-                              >
-                                Open Venue &amp; GPS Guide <ArrowRight size={12} aria-hidden="true" />
-                              </Link>
+                          {/* COLLAPSIBLE ORDER ACTIVITY TIMELINE */}
+                          {showActivity && item.activity.length > 0 && (
+                            <div className="mt-3 rounded-xl border border-abaca-200 bg-canvas p-4">
+                              <h4 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-charcoal-800">
+                                <Clock3 size={13} className="text-ochre-700" aria-hidden="true" />
+                                <span>Activity Timeline</span>
+                              </h4>
+                              <ol className="mt-3 space-y-2.5">
+                                {item.activity.map((event, index) => (
+                                  <li
+                                    key={`${event.status}-${event.at}-${index}`}
+                                    className="flex gap-3"
+                                  >
+                                    <span
+                                      aria-hidden="true"
+                                      className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${
+                                        index === item.activity.length - 1
+                                          ? 'bg-crimson-600 ring-4 ring-crimson-100'
+                                          : 'bg-abaca-300'
+                                      }`}
+                                    />
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-bold text-charcoal-900">
+                                        {activityLabel(event.status)}
+                                      </p>
+                                      <time
+                                        dateTime={event.at}
+                                        className="mt-0.5 block text-[11px] text-abaca-700"
+                                      >
+                                        {formatActivityDate(event.at)}
+                                      </time>
+                                    </div>
+                                  </li>
+                                ))}
+                              </ol>
                             </div>
-                          )}
-
-                          {/* TRACKING */}
-                          {item.tracking && (
-                            <TrackingCard
-                              tracking={item.tracking}
-                              courier={item.courier ?? 'J&T Express'}
-                              status={
-                                item.status === 'received'
-                                  ? 'delivered'
-                                  : 'in_transit'
-                              }
-                            />
                           )}
                         </div>
                       );
@@ -1049,12 +1377,12 @@ export default function OrdersClient({
                   </div>
 
                   {/* ORDER FOOTER */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E8DCCB] bg-[#FFFDFA] px-4 py-4 sm:px-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-abaca-200 bg-canvas/60 px-4 py-3.5 sm:px-5">
                     <div>
-                      <p className="text-[10px] font-medium uppercase tracking-wide text-[#8A7D71]">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-abaca-700">
                         Total Order Amount
                       </p>
-                      <p className="mt-0.5 text-xl font-bold text-[#8B0000]">
+                      <p className="mt-0.5 font-sans tabular-nums text-lg font-bold text-crimson-700 sm:text-xl">
                         {peso(order.total)}
                       </p>
                     </div>
@@ -1062,56 +1390,64 @@ export default function OrdersClient({
                     <button
                       type="button"
                       onClick={() => toggleExpanded(order.id)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#D6B56D] bg-white px-4 py-2.5 text-xs font-bold text-[#80500D] transition hover:bg-[#FFF5E4]"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-abaca-300 bg-white px-4 py-2 text-xs font-bold text-charcoal-800 transition hover:border-ochre-500 hover:bg-ochre-50"
                     >
-                      {expanded
-                        ? <>Hide Order Details <ChevronUp size={14} aria-hidden="true" /></>
-                        : <>Order Details <ChevronDown size={14} aria-hidden="true" /></>}
+                      {expanded ? (
+                        <>
+                          <span>Hide Order Info</span>
+                          <ChevronUp size={14} aria-hidden="true" />
+                        </>
+                      ) : (
+                        <>
+                          <span>Order Info</span>
+                          <ChevronDown size={14} aria-hidden="true" />
+                        </>
+                      )}
                     </button>
                   </div>
 
                   {/* EXPANDED DETAILS */}
                   {expanded && (
-                    <div className="border-t border-[#E8DCCB] bg-[#FAF7F1] p-4 sm:p-5">
-                      <h4 className="text-xs font-bold uppercase tracking-wide text-[#5A4030]">
-                        Order Information
+                    <div className="border-t border-abaca-200 bg-ecru/50 p-4 sm:p-5">
+                      <h4 className="text-[11px] font-bold uppercase tracking-wider text-abaca-700">
+                        Order Summary Information
                       </h4>
 
-                      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div className="rounded-lg border border-[#E8DCCB] bg-white p-3">
-                          <p className="text-[10px] text-[#8A7D71]">Order Number</p>
-                          <p className="mt-1 text-sm font-bold text-[#3D3028]">
+                      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="rounded-xl border border-abaca-200 bg-white p-3">
+                          <p className="text-[11px] text-abaca-700">Order Number</p>
+                          <p className="mt-1 font-sans tabular-nums text-sm font-bold text-charcoal-900">
                             #{order.id}
                           </p>
                         </div>
 
-                        <div className="rounded-lg border border-[#E8DCCB] bg-white p-3">
-                          <p className="text-[10px] text-[#8A7D71]">Payment Method</p>
-                          <p className="mt-1 text-sm font-bold text-[#3D3028]">
-                            {order.method === 'gcash' ? 'GCash' : 'Cash on Delivery'}
+                        <div className="rounded-xl border border-abaca-200 bg-white p-3">
+                          <p className="text-[11px] text-abaca-700">Payment Method</p>
+                          <p className="mt-1 text-sm font-bold text-charcoal-900">
+                            {formatPaymentMethod(order.method)}
                           </p>
                         </div>
 
-                        <div className="rounded-lg border border-[#E8DCCB] bg-white p-3">
-                          <p className="text-[10px] text-[#8A7D71]">Date Ordered</p>
-                          <p className="mt-1 text-sm font-bold text-[#3D3028]">
+                        <div className="rounded-xl border border-abaca-200 bg-white p-3">
+                          <p className="text-[11px] text-abaca-700">Date Ordered</p>
+                          <p className="mt-1 text-sm font-bold text-charcoal-900">
                             {formatDate(order.created_at)}
                           </p>
                         </div>
 
-                        <div className="rounded-lg border border-[#E8DCCB] bg-white p-3">
-                          <p className="text-[10px] text-[#8A7D71]">Number of Items</p>
-                          <p className="mt-1 text-sm font-bold text-[#3D3028]">
-                            {order.items.length}
+                        <div className="rounded-xl border border-abaca-200 bg-white p-3">
+                          <p className="text-[11px] text-abaca-700">Items Included</p>
+                          <p className="mt-1 text-sm font-bold text-charcoal-900">
+                            {order.items.length} item{order.items.length === 1 ? '' : 's'}
                           </p>
                         </div>
                       </div>
 
                       <Link
                         href={`/order/receipt/${order.id}`}
-                        className="mt-4 inline-flex items-center gap-2 text-xs font-bold text-[#8B0000] hover:underline"
+                        className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-crimson-700 hover:underline"
                       >
-                        View Printable Receipt &amp; Ticket <ArrowRight size={13} aria-hidden="true" />
+                        <span>View Printable Official Receipt</span>
                       </Link>
                     </div>
                   )}
@@ -1120,14 +1456,14 @@ export default function OrdersClient({
             })}
           </div>
         ) : (
-          <div className="rounded-2xl border border-dashed border-[#D8C8B5] bg-white px-5 py-14 text-center">
-            <div className="flex justify-center text-[#80500D]">
+          <div className="rounded-2xl border border-dashed border-abaca-300 bg-white px-5 py-14 text-center">
+            <div className="flex justify-center text-ochre-700">
               <Package size={40} aria-hidden="true" />
             </div>
-            <h3 className="mt-4 font-serif text-xl font-bold text-[#3D3028]">
+            <h3 className="mt-4 font-serif text-xl font-bold text-charcoal-900">
               No orders found
             </h3>
-            <p className="mx-auto mt-2 max-w-sm text-xs leading-relaxed text-[#8A7D71]">
+            <p className="mx-auto mt-2 max-w-sm text-xs leading-relaxed text-charcoal-500">
               {search || filter !== 'all'
                 ? 'We could not find any orders matching your search or selected filter.'
                 : 'You have not placed any orders yet. Discover handmade crafts and cultural experiences from local Indigenous artisans.'}
@@ -1141,7 +1477,7 @@ export default function OrdersClient({
                     setSearch('');
                     setFilter('all');
                   }}
-                  className="rounded-lg border border-[#D8C8B5] px-4 py-2 text-xs font-semibold text-[#5A4030]"
+                  className="rounded-lg border border-abaca-300 bg-white px-4 py-2 text-xs font-bold text-charcoal-800 hover:bg-canvas"
                 >
                   Clear Filters
                 </button>
@@ -1149,9 +1485,9 @@ export default function OrdersClient({
 
               <Link
                 href="/customer/browse"
-                className="rounded-lg bg-[#8B0000] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#6F0000]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-crimson-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-crimson-700"
               >
-                Browse Crafts <ArrowRight size={13} aria-hidden="true" />
+                <span>Browse Crafts</span>
               </Link>
             </div>
           </div>
@@ -1160,24 +1496,24 @@ export default function OrdersClient({
 
       {/* CANCELLATION MODAL */}
       {cancellingOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-[#E8DCCB] bg-white p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-abaca-200 bg-white p-6 shadow-2xl">
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-red-50 text-red-700">
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-crimson-50 text-crimson-700">
                 <AlertTriangle size={20} aria-hidden="true" />
               </span>
 
               <div>
-                <h3 className="font-serif text-lg font-bold text-[#3D3028]">
+                <h3 className="font-serif text-lg font-bold text-charcoal-900">
                   Cancel Order #{cancellingOrder.id}?
                 </h3>
-                <p className="text-xs text-[#8A7D71]">
+                <p className="text-xs text-abaca-700">
                   Please confirm your cancellation.
                 </p>
               </div>
             </div>
 
-            <p className="mt-4 text-xs leading-relaxed text-[#71675F]">
+            <p className="mt-4 text-xs leading-relaxed text-charcoal-600">
               Are you sure you want to cancel this order? Any reserved stock or
               workshop seats may be released back to other buyers.
             </p>
@@ -1185,7 +1521,7 @@ export default function OrdersClient({
             <div className="mt-5">
               <label
                 htmlFor="cancel-reason"
-                className="mb-2 block text-xs font-bold text-[#5A4030]"
+                className="mb-2 block text-xs font-bold text-charcoal-800"
               >
                 Reason for cancellation
               </label>
@@ -1194,7 +1530,7 @@ export default function OrdersClient({
                 id="cancel-reason"
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
-                className="w-full rounded-lg border border-[#E8DCCB] bg-[#FFFDFA] p-3 text-xs outline-none focus:border-[#B78B45]"
+                className="w-full rounded-xl border border-abaca-300 bg-canvas p-3 text-xs text-charcoal-900 outline-none focus:border-ochre-600"
               >
                 {CANCELLATION_REASONS.map((reason) => (
                   <option key={reason} value={reason}>
@@ -1210,16 +1546,16 @@ export default function OrdersClient({
                 onChange={(e) => setCustomReason(e.target.value)}
                 placeholder="Please describe your reason..."
                 rows={3}
-                className="mt-3 w-full rounded-lg border border-[#E8DCCB] p-3 text-xs outline-none focus:border-[#B78B45]"
+                className="mt-3 w-full rounded-xl border border-abaca-300 p-3 text-xs text-charcoal-900 outline-none focus:border-ochre-600"
               />
             )}
 
-            <div className="mt-6 flex justify-end gap-2 border-t border-[#F0E8DD] pt-4">
+            <div className="mt-6 flex justify-end gap-2 border-t border-abaca-100 pt-4">
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => setCancellingOrder(null)}
-                className="rounded-lg border border-[#D8C8B5] px-4 py-2.5 text-xs font-semibold text-[#5A4030] hover:bg-[#FAF7F1]"
+                className="rounded-lg border border-abaca-300 bg-white px-4 py-2.5 text-xs font-bold text-charcoal-800 hover:bg-canvas"
               >
                 Keep Order
               </button>
@@ -1228,7 +1564,7 @@ export default function OrdersClient({
                 type="button"
                 disabled={busy}
                 onClick={handleConfirmCancel}
-                className="rounded-lg bg-red-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-red-800 disabled:opacity-50"
+                className="rounded-lg bg-crimson-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-crimson-700 disabled:opacity-50"
               >
                 {busy ? 'Cancelling...' : 'Confirm Cancellation'}
               </button>

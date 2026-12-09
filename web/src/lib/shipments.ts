@@ -1,6 +1,6 @@
 // Shipments data layer — J&T-style parcel booking, dual-backend like db.ts.
-// One shipment per order item; the order item's status is kept in sync in the
-// same request so shipping state and order state can never diverge.
+// One shipment per order item; booking stores tracking details without marking
+// the item shipped until the artisan confirms handoff to the courier.
 import { sql, usingPg, tsString, parseJsonish } from './dbPg';
 import type { Shipment, ShipmentStatus } from './types';
 
@@ -67,7 +67,7 @@ export async function createShipment(input: {
             'J&T Express', ${tracking}, 'created', ${history as unknown as string})
           returning *`;
         const shipment = mapShipment(rows[0] as Record<string, unknown>);
-        await syncOrderItemShipped(input.orderItemId, tracking);
+        await syncOrderItemTracking(input.orderItemId, tracking);
         return shipment;
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
@@ -93,19 +93,22 @@ export async function createShipment(input: {
     status_history: history, created_at: now, updated_at: now,
   };
   s.shipments.push(shipment);
-  await syncOrderItemShipped(input.orderItemId, tracking);
+  await syncOrderItemTracking(input.orderItemId, tracking);
   return shipment;
 }
 
-/** Writes courier/tracking onto the order item and moves it to shipped. */
-async function syncOrderItemShipped(orderItemId: number, tracking: string): Promise<void> {
+/** Writes courier and tracking details onto the order item. */
+async function syncOrderItemTracking(orderItemId: number, tracking: string): Promise<void> {
   if (usingPg) {
-    await sql`update order_items set status = 'shipped', courier_name = 'J&T Express', tracking_number = ${tracking} where id = ${orderItemId}`;
+    await sql`update order_items set courier_name = 'J&T Express', tracking_number = ${tracking} where id = ${orderItemId}`;
     return;
   }
   const { demo } = await import('./db');
   const item = demo().order_items.find((x) => x.id === orderItemId);
-  if (item) { item.status = 'shipped'; }
+  if (item) {
+    item.courier_name = 'J&T Express';
+    item.tracking_number = tracking;
+  }
 }
 
 export async function getShipmentByOrderItem(orderItemId: number): Promise<Shipment | null> {
@@ -175,23 +178,19 @@ export async function updateShipmentStatus(id: number, next: ShipmentStatus, byR
   if (usingPg) {
     const rows = await sql`update shipments set status = ${next}, status_history = ${history as unknown as string} where id = ${id} returning *`;
     const updated = mapShipment(rows[0] as Record<string, unknown>);
-    if (next === 'delivered') {
-      await sql`update order_items set status = 'received' where id = ${updated.order_item_id}`;
-    } else if (next === 'cancelled') {
+    if (next === 'cancelled') {
       await sql`update order_items set status = 'cancelled' where id = ${updated.order_item_id}`;
     }
     return updated;
   }
-  const { demo } = await import('./db');
+  const { demo, updateOrderItemStatus } = await import('./db');
   const s = demo();
   const sh = s.shipments.find((x) => x.id === id);
   if (!sh) return null;
   sh.status = next;
   sh.status_history = history;
   sh.updated_at = entry.at;
-  const item = s.order_items.find((x) => x.id === sh.order_item_id);
-  if (item && next === 'delivered') item.status = 'received';
-  if (item && next === 'cancelled') item.status = 'cancelled';
+  if (next === 'cancelled') await updateOrderItemStatus(sh.order_item_id, 'cancelled');
   return sh;
 }
 

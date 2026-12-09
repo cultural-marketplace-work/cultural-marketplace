@@ -66,7 +66,7 @@ export default function GcashClient({ orderId, total }: { orderId: number; total
       <input className="input" value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 11))} placeholder="09XXXXXXXXX" />
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <button className="btn-primary w-full" disabled={busy} onClick={pay}>Next</button>
-      <p className="text-center text-xs text-stone-400">This is a simulation for development. PayMongo integration uses PAYMENTS_MODE.</p>
+      <p className="text-center text-xs text-stone-400">Simulation only. No real payment is made and no money is transferred.</p>
     </div>
   );
 }

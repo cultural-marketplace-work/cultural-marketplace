@@ -8,6 +8,7 @@ import {
   updateOrderStatus,
   pushNotification,
 } from '@/lib/db';
+import { getShipmentByOrderItem } from '@/lib/shipments';
 
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
@@ -35,9 +36,10 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ status: 'success', message: 'Item already marked as received.' });
   }
 
-  if (item.status !== 'shipped') {
+  const shipment = await getShipmentByOrderItem(item.id);
+  if (!['shipped', 'delivered'].includes(item.status) && shipment?.status !== 'delivered') {
     return NextResponse.json(
-      { status: 'error', message: `Cannot mark item as received while status is ${item.status}.` },
+      { status: 'error', message: 'You can confirm receipt after the item has shipped or its tracking shows delivered.' },
       { status: 400 }
     );
   }

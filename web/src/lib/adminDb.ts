@@ -32,6 +32,7 @@ interface AdminDemoStore {
     attendee_contact?: string | null;
     attendee_note?: string | null;
   }>;
+  order_item_status_history: Array<{ order_item_id: number; status: string; changed_at: string }>;
   reports: Report[];
   addresses: Address[];
   categories: Array<{ id: number; name: string; type: string }>;
@@ -51,6 +52,7 @@ function store(): AdminDemoStore {
       ],
       artisans: [],
       order_items: [],
+      order_item_status_history: [],
       reports: seedReports.map((r) => ({ ...r })) as Report[],
       addresses: seedAddresses.map((a) => ({ ...a })) as Address[],
       categories: [],
@@ -71,6 +73,7 @@ function syncFromCore(): void {
   const s = store();
   s.artisans = core.artisans;
   s.order_items = core.order_items;
+  s.order_item_status_history = core.order_item_status_history ?? [];
   s.categories = core.categories;
   s.settings = core.settings;
   s.products = core.products;
@@ -1087,8 +1090,17 @@ export async function updateBookingStatus(orderItemId: number, status: string): 
     await sql`update order_items set status = ${status} where id = ${orderItemId}`;
     return;
   }
-  const i = store().order_items.find((x) => x.id === orderItemId);
-  if (i) i.status = status;
+  syncFromCore();
+  const s = store();
+  const i = s.order_items.find((x) => x.id === orderItemId);
+  if (i && i.status !== status) {
+    i.status = status;
+    s.order_item_status_history.push({
+      order_item_id: i.id,
+      status,
+      changed_at: new Date().toISOString(),
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1145,10 +1157,11 @@ export async function setReviewVisible(itemId: number, visible: boolean): Promis
 export async function deleteReview(itemId: number): Promise<void> {
   if (usingPg) {
     await sql`update order_items set review_rating = null, review_comment = null, reviewed_at = null where id = ${itemId}`;
-    return;
+  } else {
+    const i = store().order_items.find((x) => x.id === itemId);
+    if (i) { i.review_rating = null; i.review_comment = null; i.reviewed_at = null; }
   }
-  const i = store().order_items.find((x) => x.id === itemId);
-  if (i) { i.review_rating = null; i.review_comment = null; i.reviewed_at = null; }
+  invalidate('product-rating-stats*');
 }
 
 // ---------------------------------------------------------------------------

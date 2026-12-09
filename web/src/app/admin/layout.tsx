@@ -44,6 +44,7 @@ const SECTIONS: NavSection[] = [
     items: [
       { href: '/admin/orders', label: 'Orders', icon: 'receipt' },
       { href: '/admin/payments', label: 'Payment Verification', icon: 'credit-card' },
+      { href: '/admin/payment-management', label: 'Payment Management', icon: 'credit-card' },
       { href: '/admin/shipments', label: 'Shipments (J&T)', icon: 'truck' },
       { href: '/admin/bookings', label: 'Workshop Bookings', icon: 'ticket' },
     ],

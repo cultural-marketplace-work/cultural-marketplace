@@ -81,6 +81,7 @@ Phase tags: **P0** foundation · **P1** auth · **P2** marketplace · **P3** car
 | `GET /admin/products` + toggle/delete | `/admin/products` | P6 |
 | `GET /admin/orders` + status/dispute | `/admin/orders` | P6 |
 | `GET /admin/payments` + verify | `/admin/payments` + `POST /api/admin/payment-status` | P6 |
+| Payment Management | `/admin/payment-management` (simulated transactions, references, commissions, artisan earnings) | P6 |
 | `GET /admin/activity-logs` | `/admin/activity` | P6 |
 | `GET admin/customers|experiences|bookings|reports|categories|homepage|reviews|nfc|analytics|announcements|settings|profile` | *(deferred — remaining admin sections queued in phase 6b)* | P6b |
 

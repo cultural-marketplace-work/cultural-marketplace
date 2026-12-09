@@ -30,6 +30,9 @@ const files = [
   '../supabase/migrations/0023_admin_artisan_directory_index.sql',
   '../supabase/migrations/0024_artisan_product_sample_paths.sql',
   '../supabase/migrations/0025_remove_proof_of_craft.sql',
+  '../supabase/migrations/0026_virtual_transactions_and_earnings.sql',
+  '../supabase/migrations/0027_product_review_rating_index.sql',
+  '../supabase/migrations/0028_order_item_status_history.sql',
 ];
 
 let failed = false;

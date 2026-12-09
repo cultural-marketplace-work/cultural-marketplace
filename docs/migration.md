@@ -13,6 +13,10 @@
 
 Route handlers are written once against the shared `db.*` surface.
 
+Order item status changes are recorded by the `0028_order_item_status_history.sql`
+trigger, while courier milestones remain in `shipments.status_history`. The customer
+orders page combines both sources into each item's chronological activity timeline.
+
 ## Auth mapping (PHP session → JWT cookie)
 Legacy session keys `id, name, role, isLoggedIn` map 1:1 to the JWT payload.
 Guards live in `web/src/middleware.ts` for `/customer/*`, `/artisan/*`, `/admin/*`.
@@ -27,6 +31,7 @@ Passwords: bcryptjs verifies legacy `$2y$` hashes (normalized to `$2b$` in-memor
 ## Preserved business rules
 - Tutorial bookings force GCash (checkout validation + server-side rule)
 - GCash orders sit in `awaiting_payment` until admin verifies (mock flow auto-pays with SIM- reference)
+- Paid simulated orders create one `virtual_transactions` record and per-item `artisan_earnings` records. The configured commission rate (5% by default) is snapshotted for each transaction; these records do not move real money.
 - Artisans are notified on COD orders immediately, on GCash only after verification
 - Workshop order items get ticket codes; NFC tags map to `/verify/[tagId]`
 - OTP registration: 6-digit, 10-minute expiry, stored in `pending_registrations` (was PHP session)

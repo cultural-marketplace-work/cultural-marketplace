@@ -29,6 +29,7 @@ export default async function ShipOrderItemPage({ params }: { params: Promise<{ 
         </p>
         <ShipWizard
           orderItemId={item.id}
+          status={item.status}
           item={{
             name: item.product_name,
             quantity: item.quantity,

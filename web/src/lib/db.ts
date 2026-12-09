@@ -38,6 +38,7 @@ interface DemoRow {
   cart_items: (CartItem & { attendee_for?: string; attendee_contact?: string | null; attendee_note?: string | null })[];
   orders: (Order & { paymongo_link_id?: string | null })[];
   order_items: OrderItem[];
+  order_item_status_history: Array<{ order_item_id: number; status: string; changed_at: string }>;
   chat_conversations: Array<{ id: number; customer_id: number; artisan_id: number; product_id: number | null; last_message_at: string; created_at: string }>;
   chat_messages: ChatMessage[];
   notifications: Notification[];
@@ -75,6 +76,7 @@ function demo(): DemoRow {
         ticket_code: o.purchase_type === 'workshop' ? `TKT-${o.id}` : null,
         review_rating: null, review_comment: null, reviewed_at: null,
       })) as OrderItem[],
+      order_item_status_history: [],
       chat_conversations: [
         { id: 1, customer_id: 1, artisan_id: 10, product_id: 17, last_message_at: new Date(Date.now() - 3600_000).toISOString(), created_at: new Date(Date.now() - 7200_000).toISOString() },
       ],
@@ -90,7 +92,20 @@ function demo(): DemoRow {
       settings: { ...seedSettings },
       pending: new Map(),
     };
+    for (const item of s.order_items) {
+      s.order_item_status_history.push({
+        order_item_id: item.id,
+        status: item.status,
+        changed_at: s.orders.find((order) => order.id === item.order_id)?.created_at ?? new Date().toISOString(),
+      });
+    }
     g.__cmDemoStore = s;
+  } else if (!g.__cmDemoStore.order_item_status_history) {
+    g.__cmDemoStore.order_item_status_history = g.__cmDemoStore.order_items.map((item) => ({
+      order_item_id: item.id,
+      status: item.status,
+      changed_at: g.__cmDemoStore!.orders.find((order) => order.id === item.order_id)?.created_at ?? new Date().toISOString(),
+    }));
   }
   return g.__cmDemoStore;
 }
@@ -119,6 +134,14 @@ export async function verifyPassword(plain: string, hash: string): Promise<boole
 
 function num(v: unknown): number {
   return typeof v === 'number' ? v : Number(v ?? 0);
+}
+
+function recordDemoOrderItemStatus(orderItemId: number, status: string, changedAt = new Date().toISOString()): void {
+  const previous = [...store!.order_item_status_history]
+    .reverse()
+    .find((event) => event.order_item_id === orderItemId);
+  if (previous?.status === status) return;
+  store!.order_item_status_history.push({ order_item_id: orderItemId, status, changed_at: changedAt });
 }
 
 // ---------------------------------------------------------------------------
@@ -445,9 +468,11 @@ export async function getSettings(): Promise<Record<string, string>> {
 export async function listCategories(type?: 'product' | 'experience'): Promise<Array<{ id: number; name: string; type: string }>> {
   return cached(`categories:${type ?? 'all'}`, async () => {
     if (usingPostgres) {
-      const rows = type
-        ? await sql`select id, name, type from categories where type = ${type} order by name`
-        : await sql`select id, name, type from categories order by name`;
+      const rows = type === 'product'
+        ? await sql`select id, name, type from categories where type = 'product' order by name`
+        : type === 'experience'
+          ? await sql`select id, name, type from categories where type = 'experience' order by name`
+          : await sql`select id, name, type from categories order by name`;
       return rows as unknown as Array<{ id: number; name: string; type: string }>;
     }
     return store!.categories.filter((c) => !type || c.type === type).map((c) => ({ ...c }));
@@ -869,7 +894,7 @@ export async function createOrder(input: {
     payment_receipt: null, payment_reference: null, paymongo_link_id: null, created_at: new Date().toISOString(),
   });
   for (const it of input.items) {
-    store!.order_items.push({
+    const newItem: OrderItem = {
       id: Math.max(0, ...store!.order_items.map((i) => i.id)) + 1,
       order_id: orderId, product_id: it.productId, artisan_id: it.artisanId, product_name: it.productName,
       purchase_type: it.purchaseType, attendee_for: it.attendeeFor ?? 'self', attendee_name: it.attendeeName ?? null,
@@ -877,7 +902,9 @@ export async function createOrder(input: {
       ticket_code: it.purchaseType !== 'product' ? `TKT-${Date.now()}-${it.productId}` : null,
       quantity: it.quantity, price: it.price, status: input.status === 'awaiting_payment' ? 'awaiting_payment' : 'pending',
       review_rating: null, review_comment: null, reviewed_at: null, selected_variant: it.selectedVariant ?? null,
-    });
+    };
+    store!.order_items.push(newItem);
+    recordDemoOrderItemStatus(newItem.id, newItem.status);
     if (it.purchaseType !== 'workshop') {
       const p = store!.products.find((x) => x.id === it.productId);
       if (p) {
@@ -941,6 +968,37 @@ export async function listCustomerOrders(customerId: number): Promise<Order[]> {
     return (rows as unknown as Record<string, unknown>[]).map(mapOrder);
   }
   return store!.orders.filter((o) => o.customer_id === customerId).sort((a, b) => b.id - a.id);
+}
+
+export interface CustomerOrderItemProgress {
+  id: number;
+  status: string;
+  shipment_status: string | null;
+}
+
+export async function listCustomerOrderItemProgress(customerId: number): Promise<CustomerOrderItemProgress[]> {
+  if (usingPostgres) {
+    const rows = await sql`
+      select oi.id, oi.status, s.status as shipment_status
+      from order_items oi
+      join orders o on o.id = oi.order_id
+      left join shipments s on s.order_item_id = oi.id
+      where o.customer_id = ${customerId}
+    `;
+    return (rows as unknown as Array<Record<string, unknown>>).map((row) => ({
+      id: num(row.id),
+      status: String(row.status ?? 'pending'),
+      shipment_status: (row.shipment_status as string | null) ?? null,
+    }));
+  }
+
+  return store!.order_items
+    .filter((item) => store!.orders.some((order) => order.id === item.order_id && order.customer_id === customerId))
+    .map((item) => ({
+      id: item.id,
+      status: item.status,
+      shipment_status: store!.shipments.find((shipment) => shipment.order_item_id === item.id)?.status ?? null,
+    }));
 }
 
 export type OrderItemWithImage = OrderItem & {
@@ -1224,6 +1282,206 @@ export async function listArtisanOrders(artisanId: number): Promise<Array<OrderI
     .sort((a, b) => b.id - a.id);
 }
 
+export async function getArtisanEarningsSummary(artisanId: number): Promise<{
+  customerPayments: number;
+  artisanEarnings: number;
+  platformCommission: number;
+  transactionCount: number;
+}> {
+  if (usingPostgres) {
+    const rows = await sql`
+      select
+        coalesce(sum(gross_amount), 0) as customer_payments,
+        coalesce(sum(artisan_amount), 0) as artisan_earnings,
+        coalesce(sum(platform_commission), 0) as platform_commission,
+        count(distinct virtual_transaction_id) as transaction_count
+      from public.artisan_earnings
+      where artisan_id = ${artisanId}`;
+    const row = rows[0] as Record<string, unknown>;
+    return {
+      customerPayments: num(row.customer_payments),
+      artisanEarnings: num(row.artisan_earnings),
+      platformCommission: num(row.platform_commission),
+      transactionCount: num(row.transaction_count),
+    };
+  }
+  const paidOrderIds = new Set(store!.orders.filter((order) => order.status === 'paid').map((order) => order.id));
+  const items = store!.order_items.filter((item) => item.artisan_id === artisanId && paidOrderIds.has(item.order_id));
+  const configuredRate = Number(store!.settings.commission_rate ?? 5);
+  const commissionRate = Number.isFinite(configuredRate) && configuredRate >= 0 && configuredRate <= 100 ? configuredRate : 5;
+  const customerPayments = items.reduce((sum, item) => sum + num(item.price) * item.quantity, 0);
+  const artisanEarnings = items.reduce((sum, item) => {
+    const gross = num(item.price) * item.quantity;
+    return sum + Math.round(gross * (100 - commissionRate) + Number.EPSILON) / 100;
+  }, 0);
+  return {
+    customerPayments: Number(customerPayments.toFixed(2)),
+    artisanEarnings: Number(artisanEarnings.toFixed(2)),
+    platformCommission: Number((customerPayments - artisanEarnings).toFixed(2)),
+    transactionCount: new Set(items.map((item) => item.order_id)).size,
+  };
+}
+
+export interface AdminPaymentManagementData {
+  payments: Array<{
+    transactionId: number | null;
+    orderId: number;
+    customerName: string | null;
+    paymentMethod: string;
+    status: string;
+    reference: string | null;
+    paymentAmount: number;
+    isSimulated: boolean | null;
+    commissionRate: number | null;
+    artisanEarnings: number | null;
+    platformCommission: number | null;
+    createdAt: string;
+  }>;
+  earnings: Array<{
+    id: number;
+    transactionId: number;
+    orderId: number;
+    artisanName: string;
+    productName: string;
+    grossAmount: number;
+    artisanAmount: number;
+    platformCommission: number;
+    commissionRate: number;
+    createdAt: string;
+  }>;
+}
+
+export async function getAdminPaymentManagementData(): Promise<AdminPaymentManagementData> {
+  if (usingPostgres) {
+    const [paymentRows, earningRows] = await Promise.all([
+      sql`
+        select
+          vt.id as transaction_id,
+          o.id as order_id,
+          u.name as customer_name,
+          o.payment_method,
+          o.status,
+          coalesce(vt.payment_reference, o.payment_reference) as reference,
+          o.total_amount as payment_amount,
+          vt.is_simulated,
+          vt.commission_rate,
+          vt.artisan_earnings,
+          vt.platform_commission,
+          coalesce(vt.created_at, o.created_at) as created_at
+        from public.orders o
+        left join public.virtual_transactions vt on vt.order_id = o.id
+        left join public.users u on u.id = o.customer_id
+        order by o.created_at desc
+        limit 200`,
+      sql`
+        select
+          ae.id,
+          ae.virtual_transaction_id as transaction_id,
+          vt.order_id,
+          a.name as artisan_name,
+          ae.product_name,
+          ae.gross_amount,
+          ae.artisan_amount,
+          ae.platform_commission,
+          ae.commission_rate,
+          ae.created_at
+        from public.artisan_earnings ae
+        join public.virtual_transactions vt on vt.id = ae.virtual_transaction_id
+        left join public.artisans a on a.id = ae.artisan_id
+        order by ae.created_at desc
+        limit 200`,
+    ]);
+
+    return {
+      payments: (paymentRows as unknown as Record<string, unknown>[]).map((row) => ({
+        transactionId: row.transaction_id == null ? null : num(row.transaction_id),
+        orderId: num(row.order_id),
+        customerName: (row.customer_name as string) ?? null,
+        paymentMethod: String(row.payment_method),
+        status: String(row.status),
+        reference: (row.reference as string) ?? null,
+        paymentAmount: num(row.payment_amount),
+        isSimulated: row.is_simulated == null ? null : Boolean(row.is_simulated),
+        commissionRate: row.commission_rate == null ? null : num(row.commission_rate),
+        artisanEarnings: row.artisan_earnings == null ? null : num(row.artisan_earnings),
+        platformCommission: row.platform_commission == null ? null : num(row.platform_commission),
+        createdAt: tsString(row.created_at) ?? new Date().toISOString(),
+      })),
+      earnings: (earningRows as unknown as Record<string, unknown>[]).map((row) => ({
+        id: num(row.id),
+        transactionId: num(row.transaction_id),
+        orderId: num(row.order_id),
+        artisanName: (row.artisan_name as string) ?? 'Unknown artisan',
+        productName: String(row.product_name),
+        grossAmount: num(row.gross_amount),
+        artisanAmount: num(row.artisan_amount),
+        platformCommission: num(row.platform_commission),
+        commissionRate: num(row.commission_rate),
+        createdAt: tsString(row.created_at) ?? new Date().toISOString(),
+      })),
+    };
+  }
+
+  const configuredRate = Number(store!.settings.commission_rate ?? 5);
+  const commissionRate = Number.isFinite(configuredRate) && configuredRate >= 0 && configuredRate <= 100
+    ? configuredRate
+    : 5;
+  const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const orders = [...store!.orders]
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, 200);
+  const earnings: AdminPaymentManagementData['earnings'] = [];
+  const payments = orders.map((order) => {
+    const orderItems = store!.order_items.filter((item) => item.order_id === order.id);
+    let artisanEarnings = 0;
+    let platformCommission = 0;
+
+    if (order.status === 'paid') {
+      for (const item of orderItems) {
+        const grossAmount = item.price * item.quantity;
+        const artisanAmount = roundMoney(grossAmount * (100 - commissionRate) / 100);
+        const itemCommission = roundMoney(grossAmount - artisanAmount);
+        artisanEarnings += artisanAmount;
+        platformCommission += itemCommission;
+        earnings.push({
+          id: item.id,
+          transactionId: order.id,
+          orderId: order.id,
+          artisanName: store!.artisans.find((artisan) => artisan.id === item.artisan_id)?.name ?? 'Unknown artisan',
+          productName: item.product_name,
+          grossAmount,
+          artisanAmount,
+          platformCommission: itemCommission,
+          commissionRate,
+          createdAt: order.created_at,
+        });
+      }
+    }
+
+    const customer = store!.users.find((user) => user.id === order.customer_id);
+    const hasTransaction = order.status === 'paid';
+    return {
+      transactionId: hasTransaction ? order.id : null,
+      orderId: order.id,
+      customerName: customer?.name ?? null,
+      paymentMethod: order.payment_method,
+      status: order.status,
+      reference: order.payment_reference,
+      paymentAmount: order.total_amount,
+      isSimulated: hasTransaction ? true : null,
+      commissionRate: hasTransaction ? commissionRate : null,
+      artisanEarnings: hasTransaction ? roundMoney(artisanEarnings) : null,
+      platformCommission: hasTransaction ? roundMoney(platformCommission) : null,
+      createdAt: order.created_at,
+    };
+  });
+
+  return {
+    payments,
+    earnings: earnings.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 200),
+  };
+}
+
 export async function listProductReviews(productId: number): Promise<ProductReview[]> {
   if (usingPostgres) {
     const rows = await sql`
@@ -1363,7 +1621,10 @@ export async function cancelOrderCustomer(
 
   o.status = 'cancelled';
   for (const it of its) {
-    it.status = 'cancelled';
+    if (it.status !== 'cancelled') {
+      it.status = 'cancelled';
+      recordDemoOrderItemStatus(it.id, 'cancelled');
+    }
     await restoreItemStock(it);
   }
 
@@ -1389,16 +1650,61 @@ export async function updateOrderItemStatus(itemId: number, status: string): Pro
     return;
   }
   const i = store!.order_items.find((x) => x.id === itemId);
-  if (i) i.status = status;
+  if (i && i.status !== status) {
+    i.status = status;
+    recordDemoOrderItemStatus(i.id, status);
+  }
+}
+
+export interface OrderItemStatusEvent {
+  status: string;
+  at: string;
+}
+
+export async function listOrderItemStatusHistory(
+  orderItemIds: number[],
+): Promise<Map<number, OrderItemStatusEvent[]>> {
+  const historyByItem = new Map<number, OrderItemStatusEvent[]>();
+  if (!orderItemIds.length) return historyByItem;
+
+  if (usingPostgres) {
+    const rows = await sql`
+      select order_item_id, status, changed_at
+      from order_item_status_history
+      where order_item_id = any(${orderItemIds})
+      order by changed_at, id
+    `;
+    for (const row of rows as unknown as Array<Record<string, unknown>>) {
+      const itemId = num(row.order_item_id);
+      const events = historyByItem.get(itemId) ?? [];
+      events.push({
+        status: String(row.status),
+        at: tsString(row.changed_at) ?? new Date().toISOString(),
+      });
+      historyByItem.set(itemId, events);
+    }
+    return historyByItem;
+  }
+
+  const requestedIds = new Set(orderItemIds);
+  for (const event of store!.order_item_status_history
+    .filter((entry) => requestedIds.has(entry.order_item_id))
+    .sort((a, b) => a.changed_at.localeCompare(b.changed_at))) {
+    const events = historyByItem.get(event.order_item_id) ?? [];
+    events.push({ status: event.status, at: event.changed_at });
+    historyByItem.set(event.order_item_id, events);
+  }
+  return historyByItem;
 }
 
 export async function updateOrderItemReview(itemId: number, rating: number, comment: string | null): Promise<void> {
   if (usingPostgres) {
     await sql`update order_items set review_rating = ${rating}, review_comment = ${comment}, reviewed_at = now() where id = ${itemId}`;
-    return;
+  } else {
+    const i = store!.order_items.find((x) => x.id === itemId);
+    if (i) { i.review_rating = rating; i.review_comment = comment; i.reviewed_at = new Date().toISOString(); }
   }
-  const i = store!.order_items.find((x) => x.id === itemId);
-  if (i) { i.review_rating = rating; i.review_comment = comment; i.reviewed_at = new Date().toISOString(); }
+  invalidate('product-rating-stats*');
 }
 
 export async function setOrderPayment(orderId: number, opts: { receipt?: string; reference?: string; status?: string }): Promise<void> {
@@ -1423,6 +1729,7 @@ export async function setOrderPayment(orderId: number, opts: { receipt?: string;
     if (opts.status === 'paid') {
       for (const it of store!.order_items.filter((x) => x.order_id === orderId && x.status === 'awaiting_payment')) {
         it.status = 'pending';
+        recordDemoOrderItemStatus(it.id, 'pending');
       }
     }
   }
@@ -2130,26 +2437,32 @@ export async function getProductOrderSummary(productId: number): Promise<Product
 }
 
 
-export async function getProductRatingStats(): Promise<Record<number, { avg: number; count: number }>> {
-  const out: Record<number, { avg: number; count: number }> = {};
-  if (usingPostgres) {
-    const rows = await sql`
-      select product_id, avg(review_rating)::float as avg, count(*)::int as count
-      from order_items
-      where review_rating is not null
-      group by product_id`;
-    for (const r of rows as unknown as Record<string, unknown>[]) {
-      out[num(r.product_id)] = { avg: num(r.avg), count: num(r.count) };
+export async function getProductRatingStats(productIds: number[]): Promise<Record<number, { avg: number; count: number }>> {
+  const ids = [...new Set(productIds)].sort((a, b) => a - b);
+  if (!ids.length) return {};
+
+  return cached(`product-rating-stats:${ids.join(',')}`, async () => {
+    const out: Record<number, { avg: number; count: number }> = {};
+    if (usingPostgres) {
+      const rows = await sql`
+        select product_id, avg(review_rating)::float as avg, count(*)::int as count
+        from order_items
+        where review_rating is not null and product_id = any(${ids})
+        group by product_id`;
+      for (const r of rows as unknown as Record<string, unknown>[]) {
+        out[num(r.product_id)] = { avg: num(r.avg), count: num(r.count) };
+      }
+      return out;
     }
+    const productIdSet = new Set(ids);
+    const sums: Record<number, { total: number; count: number }> = {};
+    for (const x of store!.order_items) {
+      if (x.review_rating == null || !productIdSet.has(x.product_id)) continue;
+      const s = (sums[x.product_id] ??= { total: 0, count: 0 });
+      s.total += x.review_rating;
+      s.count += 1;
+    }
+    for (const [id, s] of Object.entries(sums)) out[Number(id)] = { avg: s.total / s.count, count: s.count };
     return out;
-  }
-  const sums: Record<number, { total: number; count: number }> = {};
-  for (const x of store!.order_items) {
-    if (x.review_rating == null) continue;
-    const s = (sums[x.product_id] ??= { total: 0, count: 0 });
-    s.total += x.review_rating;
-    s.count += 1;
-  }
-  for (const [id, s] of Object.entries(sums)) out[Number(id)] = { avg: s.total / s.count, count: s.count };
-  return out;
+  });
 }

@@ -27,8 +27,8 @@ const NEXT_STATUS: Record<string, Array<{ value: string; label: string }>> = {
   pending: [{ value: 'preparing', label: 'Start preparing' }, { value: 'cancelled', label: 'Cancel' }],
   paid: [{ value: 'preparing', label: 'Start preparing' }, { value: 'cancelled', label: 'Cancel' }],
   preparing: [{ value: 'ready_to_ship', label: 'Ready to ship' }, { value: 'cancelled', label: 'Cancel' }],
-  ready_to_ship: [{ value: 'shipped', label: 'Mark shipped' }, { value: 'cancelled', label: 'Cancel' }],
-  shipped: [{ value: 'received', label: 'Await customer receipt' }],
+  ready_to_ship: [{ value: 'cancelled', label: 'Cancel' }],
+  shipped: [],
   awaiting_payment: [],
   received: [],
   cancelled: [],
@@ -207,7 +207,7 @@ export default function ArtisanOrdersClient({ initial }: { initial: Row[] }) {
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {r.purchase_type !== 'workshop' && ['paid', 'pending', 'preparing', 'ready_to_ship'].includes(r.status) && (
+                  {r.purchase_type !== 'workshop' && r.status === 'ready_to_ship' && !r.tracking_number && (
                     <Link
                       className="btn-primary min-h-10 px-3 text-xs"
                       href={`/artisan/orders/${r.item_id}/ship`}
@@ -217,6 +217,16 @@ export default function ArtisanOrdersClient({ initial }: { initial: Row[] }) {
                       Ship with J&amp;T
                       <ArrowRight size={14} aria-hidden="true" />
                     </Link>
+                  )}
+                  {r.status === 'ready_to_ship' && r.tracking_number && (
+                    <button
+                      className="btn-primary min-h-10 px-3 text-xs"
+                      disabled={savingItemId === r.item_id}
+                      onClick={() => void setStatus(r.item_id, 'shipped')}
+                    >
+                      <Truck size={15} aria-hidden="true" />
+                      {savingItemId === r.item_id ? 'Saving…' : 'Mark as shipped'}
+                    </button>
                   )}
                   {(NEXT_STATUS[r.status] ?? []).map((status) => (
                     <button

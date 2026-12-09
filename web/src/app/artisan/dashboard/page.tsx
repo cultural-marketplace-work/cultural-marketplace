@@ -5,6 +5,7 @@ import {
   Bell,
   CalendarDays,
   Check,
+  CircleDollarSign,
   CircleUserRound,
   ClipboardList,
   Package,
@@ -14,7 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { getSession } from '@/lib/auth';
-import { listArtisanProducts, listArtisanOrders, listNotifications, getArtisan } from '@/lib/db';
+import { listArtisanProducts, listArtisanOrders, listNotifications, getArtisan, getArtisanEarningsSummary } from '@/lib/db';
 import { getArtisanTranslator } from '@/lib/artisanI18n';
 
 export const dynamic = 'force-dynamic';
@@ -35,17 +36,19 @@ export default async function ArtisanDashboard() {
   const { t } = await getArtisanTranslator(session.id);
   const isVerified = profile?.verification_status === 'approved';
   const verificationSubmitted = profile?.application_submitted === true;
-  const [products, orderRows, notifications] = isVerified
+  const [products, orderRows, notifications, earnings] = isVerified
     ? await Promise.all([
         listArtisanProducts(session.id),
         listArtisanOrders(session.id),
         listNotifications(session.id, 'artisan'),
+        getArtisanEarningsSummary(session.id),
       ])
-    : [[], [], []];
+    : [[], [], [], { customerPayments: 0, artisanEarnings: 0, platformCommission: 0, transactionCount: 0 }];
   const orders = orderRows.filter((order) => order.purchase_type === 'product');
   const pendingOrders = orders.filter((order) => order.status === 'pending');
   const unread = notifications.filter((notification) => !notification.is_read).length;
   const displayName = profile?.business_name || profile?.name || session.name;
+  const currency = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
   const applicationPending = profile?.verification_status === 'pending' && profile.application_submitted;
   const verificationSummary = applicationPending
     ? t('Verification under review')
@@ -115,6 +118,36 @@ export default async function ArtisanDashboard() {
                 <p className="mt-1 text-xs text-stone-400">{note}</p>
               </Link>
             ))}
+          </section>
+
+          <section aria-label={t('Simulated transaction earnings')} className="mt-5 rounded-2xl border border-abaca-200/80 bg-white/95 p-5 shadow-sm sm:p-6">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ochre-50 text-ochre-800">
+                <CircleDollarSign size={19} strokeWidth={1.8} aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="font-serif text-xl font-bold text-brand-900">{t('Simulated transaction earnings')}</h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  {t('For records only. No real money is charged, transferred, or paid out.')}
+                </p>
+              </div>
+            </div>
+            <dl className="mt-5 grid gap-4 border-t border-stone-100 pt-4 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                { label: t('Customer payments'), value: earnings.customerPayments },
+                { label: t('Your artisan earnings'), value: earnings.artisanEarnings },
+                { label: t('Platform commission'), value: earnings.platformCommission },
+              ].map(({ label, value }) => (
+                <div key={label}>
+                  <dt className="text-xs font-medium text-stone-500">{label}</dt>
+                  <dd className="mt-1 font-serif text-2xl font-bold text-brand-900">{currency.format(value)}</dd>
+                </div>
+              ))}
+              <div>
+                <dt className="text-xs font-medium text-stone-500">{t('Simulated transactions')}</dt>
+                <dd className="mt-1 font-serif text-2xl font-bold text-brand-900">{earnings.transactionCount.toLocaleString()}</dd>
+              </div>
+            </dl>
           </section>
 
           <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1.65fr)_minmax(260px,0.8fr)]">
