@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, CircleAlert, Package, Printer } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, CircleAlert, Package, Printer, Truck } from 'lucide-react';
 import type { Shipment } from '@/lib/types';
 
 // J&T-style 4-step booking wizard: sender → recipient → package → complete.
@@ -11,6 +11,7 @@ import type { Shipment } from '@/lib/types';
 
 interface Props {
   orderItemId: number;
+  status: string;
   item: { name: string; quantity: number; variant: string | null; unitPrice: number };
   shippingAddress: string;
   customerName: string;
@@ -22,7 +23,7 @@ interface Props {
 const STEPS = ['Sender', 'Recipient', 'Package', 'Complete'];
 const PHONE_RE = /^(09\d{9}|\+639\d{9})$/;
 
-export default function ShipWizard({ orderItemId, item, shippingAddress, customerName, declaredValue, prefill, existingTracking }: Props) {
+export default function ShipWizard({ orderItemId, status, item, shippingAddress, customerName, declaredValue, prefill, existingTracking }: Props) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [error, setError] = useState('');
@@ -65,32 +66,59 @@ export default function ShipWizard({ orderItemId, item, shippingAddress, custome
     setStep((x) => Math.min(3, x + 1));
   }
 
+  async function markAsShipped() {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(`/api/artisan/orders/${orderItemId}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'shipped' }),
+      });
+      const data = await response.json();
+      if (!response.ok || data.status !== 'success') {
+        throw new Error(data.message ?? 'The item could not be marked as shipped.');
+      }
+      router.push('/artisan/orders');
+    } catch (cause) {
+      console.error('[artisan-shipment] failed to mark item as shipped:', cause);
+      setError(cause instanceof Error ? cause.message : 'The item could not be marked as shipped.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function confirm() {
     setBusy(true);
     setError('');
-    const res = await fetch('/api/artisan/shipments', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        orderItemId,
-        sender_name: senderName.trim(),
-        sender_phone: senderPhone.trim(),
-        sender_address: senderAddress.trim(),
-        weight_kg: Number(weight),
-        length_cm: len ? Number(len) : null,
-        width_cm: wid ? Number(wid) : null,
-        height_cm: hei ? Number(hei) : null,
-        notes: notes.trim() || null,
-      }),
-    });
-    const data = await res.json();
-    setBusy(false);
-    if (data.status === 'success') {
+    try {
+      const res = await fetch('/api/artisan/shipments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderItemId,
+          sender_name: senderName.trim(),
+          sender_phone: senderPhone.trim(),
+          sender_address: senderAddress.trim(),
+          weight_kg: Number(weight),
+          length_cm: len ? Number(len) : null,
+          width_cm: wid ? Number(wid) : null,
+          height_cm: hei ? Number(hei) : null,
+          notes: notes.trim() || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== 'success') {
+        throw new Error(data.message ?? 'Booking failed.');
+      }
       setShipment(data.shipment as Shipment);
       setStep(3);
       router.refresh();
-    } else {
-      setError(data.message ?? 'Booking failed.');
+    } catch (cause) {
+      console.error('[artisan-shipment] failed to book J&T shipment:', cause);
+      setError(cause instanceof Error ? cause.message : 'Booking failed.');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -99,9 +127,18 @@ export default function ShipWizard({ orderItemId, item, shippingAddress, custome
     return (
       <div className="card mt-6 p-6 text-center">
         <Package size={36} className="mx-auto text-ochre-800" aria-hidden="true" />
-        <p className="mt-2 font-semibold text-stone-800">This item is already booked for shipping.</p>
+        <p className="mt-2 font-semibold text-stone-800">
+          {status === 'shipped' ? 'This item has been marked as shipped.' : 'J&T shipment booked. Mark it shipped after handing it to the courier.'}
+        </p>
         <p className="mt-1 text-stone-500">Tracking: <span className="font-mono font-semibold text-brand-700">{existingTracking}</span></p>
+        {status === 'ready_to_ship' && (
+          <button className="btn-primary mt-4" disabled={busy} onClick={() => void markAsShipped()}>
+            <Truck size={15} aria-hidden="true" />
+            {busy ? 'Saving…' : 'Mark as shipped'}
+          </button>
+        )}
         <Link className="btn-outline mt-4 inline-block" href="/artisan/shipments" prefetch={true}>Manage shipments</Link>
+        {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
       </div>
     );
   }
@@ -198,8 +235,8 @@ export default function ShipWizard({ orderItemId, item, shippingAddress, custome
       {step === 3 && shipment && (
         <section className="card mt-6 p-6 text-center">
           <CheckCircle2 size={48} className="mx-auto text-emerald-600" aria-hidden="true" />
-          <h2 className="mt-2 font-serif text-xl font-bold text-brand-900">Order complete!</h2>
-          <p className="mt-1 text-sm text-stone-500">The customer has been notified. Drop the parcel at any J&T Express branch with this tracking number:</p>
+          <h2 className="mt-2 font-serif text-xl font-bold text-brand-900">J&amp;T shipment booked</h2>
+          <p className="mt-1 text-sm text-stone-500">After handing the parcel to J&amp;T, mark it as shipped. The customer will then see its shipped status and can confirm receipt.</p>
           <p className="mt-4 rounded-xl bg-brand-50 py-4 font-mono text-2xl font-bold tracking-wider text-brand-800">{shipment.tracking_number}</p>
           <dl className="mx-auto mt-4 max-w-md space-y-1 text-left text-sm text-stone-600">
             <div className="flex justify-between"><dt>From</dt><dd className="text-right">{shipment.sender_name}</dd></div>
@@ -208,12 +245,17 @@ export default function ShipWizard({ orderItemId, item, shippingAddress, custome
             <div className="flex justify-between"><dt>Declared value</dt><dd>₱{shipment.declared_value.toFixed(2)}</dd></div>
           </dl>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button className="btn-primary" disabled={busy} onClick={() => void markAsShipped()}>
+              <Truck size={15} aria-hidden="true" />
+              {busy ? 'Saving…' : 'Mark as shipped'}
+            </button>
             <Link className="btn-outline" href={`/artisan/orders/${orderItemId}/waybill`} prefetch={true}>
               <Printer size={15} aria-hidden="true" />
               Print waybill
             </Link>
             <Link className="btn-primary" href="/artisan/shipments" prefetch={true}>Manage shipments</Link>
           </div>
+          {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
         </section>
       )}
 

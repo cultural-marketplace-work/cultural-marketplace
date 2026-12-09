@@ -17,12 +17,13 @@ export default async function BrowsePage({
 }) {
   const params = await searchParams;
   const workshopOnly = params.workshop === '1';
+  const productsPromise = listActiveProducts({ category: params.category, search: params.q, workshopOnly });
 
   const [products, categories, artisans, ratings] = await Promise.all([
-    listActiveProducts({ category: params.category, search: params.q, workshopOnly }),
+    productsPromise,
     listCategories('product'),
     listApprovedArtisans(),
-    getProductRatingStats(),
+    productsPromise.then((items) => getProductRatingStats(items.map((item) => item.id))),
   ]);
 
   const activeCategory = params.category;

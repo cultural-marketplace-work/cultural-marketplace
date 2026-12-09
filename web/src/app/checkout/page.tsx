@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowLeft, ShoppingBasket } from 'lucide-react';
+import { ShoppingBasket } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import { getSession } from '@/lib/auth';
@@ -22,7 +22,12 @@ export default async function CheckoutPage({
   const sp = searchParams ? await searchParams : {};
   const selectedParam = sp.items;
   const selectedItemIds = selectedParam
-    ? new Set(selectedParam.split(',').map((x) => Number(x.trim())).filter((n) => !isNaN(n) && n > 0))
+    ? new Set(
+        selectedParam
+          .split(',')
+          .map((x) => Number(x.trim()))
+          .filter((n) => !isNaN(n) && n > 0)
+      )
     : null;
 
   const [cart, addresses, profilePhone] = await Promise.all([
@@ -34,21 +39,25 @@ export default async function CheckoutPage({
   const items = cart
     .filter((i) => i.product && (!selectedItemIds || selectedItemIds.has(i.id)))
     .map((i) => {
-      let itemPrice = Number(i.product!.price);
+      const p = i.product!;
+      let itemPrice = Number(p.price);
+
       if (i.purchase_type === 'workshop') {
-        itemPrice = Number(i.product!.tutorial_price ?? i.product!.price);
-      } else if (i.selected_variant && i.product!.variations_data) {
-        const matching = i.product!.variations_data.filter((x) =>
-          `${x.typeLabel}: ${x.name}` === i.selected_variant ||
-          (i.selected_variant && i.selected_variant.includes(`${x.typeLabel}: ${x.name}`))
+        itemPrice = p.tutorial_fee_type === 'free' ? 0 : Number(p.tutorial_price ?? p.price);
+      } else if (i.selected_variant && p.variations_data) {
+        const matching = p.variations_data.filter(
+          (x) =>
+            `${x.typeLabel}: ${x.name}` === i.selected_variant ||
+            (i.selected_variant && i.selected_variant.includes(`${x.typeLabel}: ${x.name}`))
         );
         matching.forEach((v) => {
           if (v && v.price > 0) itemPrice += Number(v.price);
         });
       }
+
       return {
         cart_item_id: i.id,
-        name: i.product!.name,
+        name: p.name,
         price: itemPrice,
         quantity: i.quantity,
         variant: i.selected_variant,
@@ -56,7 +65,9 @@ export default async function CheckoutPage({
         attendee_for: i.attendee_for ?? null,
         purchase_type: i.purchase_type,
         product_id: i.product_id,
-        artisan_id: i.product!.artisan_id,
+        artisan_id: p.artisan_id,
+        image_path: p.image_path ?? null,
+        selected_session: i.selected_session ?? null,
       };
     });
 
@@ -70,45 +81,62 @@ export default async function CheckoutPage({
     is_default: a.is_default,
   }));
 
-    return (
-    <div className="min-h-screen flex flex-col bg-canvas">
+  return (
+    <div
+      className="min-h-screen flex flex-col bg-canvas text-charcoal-900"
+      style={{ fontFamily: 'Arial, var(--font-sans), sans-serif' }}
+    >
       <Header />
 
-      <main className="mx-auto max-w-4xl px-4 py-8 flex-1 w-full">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-7 sm:py-9">
         {/* Breadcrumb Navigation */}
-        <div className="mb-4 flex items-center gap-2 text-xs text-stone-500">
-          <Link href="/cart" className="hover:text-crimson-700">Artisan Basket</Link>
-          <span>/</span>
-          <span className="font-semibold text-charcoal-900">Secure Artisan Exchange</span>
-        </div>
-
-        <div className="flex items-center justify-between border-b border-abaca-200 pb-4">
-          <div>
-            <h1 className="font-sculpted text-2xl sm:text-3xl font-bold text-charcoal-900">
-              Secure Artisan Exchange
-            </h1>
-            <p className="mt-1 text-xs sm:text-sm text-stone-600">
-              Confirm your delivery address and preferred payment method.
-            </p>
-          </div>
-          <Link href="/cart" className="text-xs font-semibold text-crimson-700 hover:underline">
-            <ArrowLeft size={14} aria-hidden="true" />
-            Return to Basket
+        <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-2 text-xs text-abaca-700">
+          <Link href="/" className="transition hover:text-crimson-700">
+            Home
           </Link>
-        </div>
+          <span>/</span>
+          <Link href="/cart" className="transition hover:text-crimson-700">
+            Artisan Basket
+          </Link>
+          <span>/</span>
+          <span className="font-bold text-charcoal-900">Checkout</span>
+        </nav>
+
+        {/* Checkout Header Card */}
+        <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
+                Secure Artisan Checkout
+              </h1>
+              <p className="mt-1 text-xs leading-relaxed text-charcoal-500 sm:text-sm">
+                Confirm your delivery details and complete your order using Payment First via GCash.
+              </p>
+            </div>
+
+            <Link
+              href="/cart"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-bold text-charcoal-900 transition hover:bg-stone-50 sm:self-center"
+            >
+              <span>Return to Basket</span>
+            </Link>
+          </div>
+        </section>
 
         {items.length === 0 ? (
-          <div className="my-12 rounded-3xl border border-abaca-200 bg-white p-10 text-center shadow-xs max-w-md mx-auto">
-            <ShoppingBasket className="mx-auto mb-3 h-10 w-10 text-[#C5832B]" aria-hidden="true" />
-            <h2 className="font-sculpted text-lg font-bold text-charcoal-900">
-              No items selected for exchange
+          <div className="mx-auto my-12 max-w-md rounded-2xl border border-abaca-200 bg-white p-9 text-center shadow-xs">
+            <ShoppingBasket className="mx-auto mb-3 h-10 w-10 text-ochre-600" aria-hidden="true" />
+            <h2 className="text-lg font-bold text-charcoal-900">
+              No items selected for checkout
             </h2>
-            <p className="mt-2 text-xs text-stone-500">
-              Please choose at least one handcrafted item or workshop pass in your artisan basket.
+            <p className="mt-2 text-xs leading-relaxed text-charcoal-500">
+              Please select at least one handcrafted item or workshop pass in your artisan basket.
             </p>
-            <Link className="btn-primary mt-6 inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-semibold" href="/cart">
-              <ArrowLeft size={14} aria-hidden="true" />
-              Return to Artisan Basket
+            <Link
+              className="btn-primary mt-6 inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold"
+              href="/cart"
+            >
+              <span>Return to Artisan Basket</span>
             </Link>
           </div>
         ) : (

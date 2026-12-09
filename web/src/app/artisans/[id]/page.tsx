@@ -12,9 +12,10 @@ export default async function ArtisanProfilePage({ params }: { params: Promise<{
   const { id } = await params;
   const artisan = await getArtisan(Number(id));
   if (!artisan) notFound();
+  const productsPromise = listActiveProducts({ artisanId: artisan.id });
   const [products, ratings] = await Promise.all([
-    listActiveProducts({ artisanId: artisan.id }),
-    getProductRatingStats(),
+    productsPromise,
+    productsPromise.then((items) => getProductRatingStats(items.map((item) => item.id))),
   ]);
 
   return (

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getVerifiedArtisanSession } from '@/lib/artisanAuth';
-import { createShipment } from '@/lib/shipments';
+import { createShipment, getShipmentByOrderItem } from '@/lib/shipments';
 import { listArtisanOrders, getUserPhone, pushNotification, logActivity } from '@/lib/db';
 
 // J&T-style booking: artisan books a parcel for one of their order items.
@@ -34,8 +34,11 @@ export async function POST(req: Request) {
     if (mine.purchase_type === 'workshop') {
       return NextResponse.json({ status: 'error', message: 'Workshop bookings are not shippable.' }, { status: 400 });
     }
-    if (!['paid', 'pending', 'preparing', 'ready_to_ship'].includes(mine.status)) {
+    if (mine.status !== 'ready_to_ship') {
       return NextResponse.json({ status: 'error', message: `This item is already ${mine.status.replace(/_/g, ' ')} and cannot be shipped.` }, { status: 409 });
+    }
+    if (await getShipmentByOrderItem(mine.id)) {
+      return NextResponse.json({ status: 'error', message: 'A J&T shipment has already been booked for this item.' }, { status: 409 });
     }
     if (mine.order.status === 'cancelled') {
       return NextResponse.json({ status: 'error', message: 'The order was cancelled.' }, { status: 409 });
@@ -95,8 +98,8 @@ export async function POST(req: Request) {
     });
 
     await pushNotification({
-      userId: mine.order.customer_id, role: 'customer', type: 'order_shipped',
-      message: `Your order for '${mine.product_name}' has been shipped via J&T Express. Tracking number: ${shipment.tracking_number}.`,
+      userId: mine.order.customer_id, role: 'customer', type: 'shipment_created',
+      message: `A J&T shipment has been booked for '${mine.product_name}'. Tracking number: ${shipment.tracking_number}. It will be marked shipped after handoff to the courier.`,
       data: { order_id: mine.order_id, tracking_number: shipment.tracking_number },
     });
     await logActivity({ userId: session.id, role: 'artisan', userName: session.name, action: 'shipment_created', description: `Shipment ${shipment.tracking_number} booked for order #${mine.order_id} (${mine.product_name})` });

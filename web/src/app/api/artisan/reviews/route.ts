@@ -19,6 +19,12 @@ export async function POST(req: Request) {
   if (!order || order.customer_id !== session.id) {
     return NextResponse.json({ status: 'error', message: 'Not your order.' }, { status: 403 });
   }
+  if (item.status !== 'received') {
+    return NextResponse.json(
+      { status: 'error', message: 'You can rate this item after confirming that you received it.' },
+      { status: 409 }
+    );
+  }
   if (item.review_rating != null) {
     return NextResponse.json({ status: 'error', message: 'You already reviewed this item.' }, { status: 400 });
   }

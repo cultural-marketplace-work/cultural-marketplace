@@ -125,14 +125,15 @@ export async function POST(req: Request) {
     const total = items.reduce((s, i) => s + getUnitPrice(i) * i.quantity, 0);
     const isFreeOrder = total === 0;
 
-    let method = body.payment_method === 'gcash' ? 'gcash' : 'cash_on_delivery';
-    if (isFreeOrder) {
-      method = 'free';
-    } else if (items.some((i) => i.purchase_type !== 'product') && method !== 'gcash') {
-      return NextResponse.json({ status: 'error', message: 'Paid workshop bookings must be paid via GCash.' }, { status: 400 });
+    if (!isFreeOrder && body.payment_method && body.payment_method !== 'gcash') {
+      return NextResponse.json(
+        { status: 'error', message: 'Only Payment First (GCash) is accepted for paid orders.' },
+        { status: 400 }
+      );
     }
 
-    const status = isFreeOrder ? 'pending' : (method === 'gcash' ? 'awaiting_payment' : 'pending');
+    const method = isFreeOrder ? 'free' : 'gcash';
+    const status = isFreeOrder ? 'pending' : 'awaiting_payment';
 
     const orderId = await createOrder({
       customerId: session.id,
@@ -155,19 +156,13 @@ export async function POST(req: Request) {
       })),
     });
 
-    // Notify each artisan with items in this order
-    const artisanIds = [...new Set(items.map((i) => i.product!.artisan_id))];
-    for (const aid of artisanIds) {
-      if (isFreeOrder) {
+    // Notify each artisan immediately for free orders; paid orders notify on GCash confirmation
+    if (isFreeOrder) {
+      const artisanIds = [...new Set(items.map((i) => i.product!.artisan_id))];
+      for (const aid of artisanIds) {
         await pushNotification({
           userId: aid, role: 'artisan', type: 'new_order',
           message: `New free workshop registration #${orderId} from ${session.name}! Session attendee: ${session.name}.`,
-          data: { order_id: orderId, customer_name: session.name },
-        });
-      } else if (method !== 'gcash') {
-        await pushNotification({
-          userId: aid, role: 'artisan', type: 'new_order',
-          message: `New order #${orderId} from ${session.name}! Items: ${items.map((i) => i.product!.name).join(', ')}. Payment: Cash on Delivery.`,
           data: { order_id: orderId, customer_name: session.name },
         });
       }
@@ -178,7 +173,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       status: 'success',
-      redirect: isFreeOrder || method !== 'gcash' ? `/order/success/${orderId}` : `/payment/gcash/${orderId}`,
+      redirect: isFreeOrder ? `/order/success/${orderId}` : `/payment/gcash/${orderId}`,
     });
   } catch {
     return NextResponse.json({ status: 'error', message: 'Could not place the order. Please try again.' }, { status: 500 });

@@ -42,11 +42,12 @@ export default function HomePage() {
 }
 
 async function HomePageContent() {
+  const productsPromise = listActiveProducts();
   const [products, settings, categories, ratings, artisans] = await Promise.all([
-    listActiveProducts(),
+    productsPromise,
     getSettings(),
     listCategories('product'),
-    getProductRatingStats(),
+    productsPromise.then((items) => getProductRatingStats(items.map((item) => item.id))),
     listApprovedArtisans(),
   ]);
 

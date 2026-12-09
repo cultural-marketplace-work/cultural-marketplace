@@ -13,7 +13,7 @@ export default async function CustomerProfilePage() {
   const user = await getUser(session.id);
 
   return (
-    <main className="min-h-screen bg-[#FCF9F4] px-4 py-7 font-sans sm:px-6 lg:px-8">
+    <main className="min-h-screen bg-canvas px-4 py-7 font-sans sm:px-6 lg:px-8">
       <div className="mx-auto max-w-6xl space-y-6">
         <ProfileHeader
           name={user?.name || session.name}
