@@ -1,4 +1,3 @@
-﻿
 'use client';
 
 import Link from 'next/link';
@@ -6,13 +5,13 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
-  BadgeCheck,
   CheckCircle2,
   Clock3,
   MapPin,
   Package,
   Search,
   ShieldAlert,
+  UserCheck,
   UserRound,
   Users,
   X,
@@ -43,28 +42,25 @@ interface ArtisanSectionProps {
 }
 
 const statusStyles: Record<ArtisanDisplayStatus, string> = {
-  pending: 'border-amber-200 bg-amber-50 text-amber-800',
-  approved: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-  rejected: 'border-red-200 bg-red-50 text-red-800',
-  suspended: 'border-stone-200 bg-stone-100 text-stone-700',
-  not_submitted: 'border-blue-200 bg-blue-50 text-blue-800',
+  pending: 'border-ochre-300 bg-ochre-50 text-ochre-900',
+  approved: 'border-ochre-400 bg-ochre-100 text-ochre-950',
+  rejected: 'border-crimson-200 bg-crimson-50 text-crimson-700',
+  suspended: 'border-abaca-300 bg-ecru text-charcoal-800',
+  not_submitted: 'border-abaca-200 bg-canvas text-abaca-700',
 };
 
 function getStatus(artisan: ArtisanRow): ArtisanDisplayStatus {
-  return artisan.application_submitted
-    ? artisan.verification_status
-    : 'not_submitted';
+  return artisan.application_submitted ? artisan.verification_status : 'not_submitted';
 }
 
 function getStatusLabel(status: ArtisanDisplayStatus): string {
   const labels: Record<ArtisanDisplayStatus, string> = {
-    pending: 'Pending review',
+    pending: 'Pending Review',
     approved: 'Approved',
     rejected: 'Rejected',
     suspended: 'Suspended',
-    not_submitted: 'Verification not submitted',
+    not_submitted: 'Not Submitted',
   };
-
   return labels[status];
 }
 
@@ -76,31 +72,25 @@ function ArtisanSection({
   children,
 }: ArtisanSectionProps) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-abaca-200/80 bg-white/95 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-100 px-5 py-4 sm:px-6">
+    <section className="overflow-hidden rounded-2xl border border-abaca-200 bg-white shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-abaca-100 bg-canvas/60 px-5 py-4 sm:px-6">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ochre-50 text-ochre-800">
+          <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-ochre-200 bg-ochre-50 text-ochre-800">
             <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
           </span>
 
           <div className="min-w-0">
-            <h2 className="font-serif text-lg font-bold text-brand-900">
-              {title}
-            </h2>
-            <p className="mt-0.5 text-sm text-stone-500">
-              {description}
-            </p>
+            <h2 className="font-serif text-lg font-bold text-charcoal-900">{title}</h2>
+            <p className="mt-0.5 text-xs text-abaca-700 sm:text-sm">{description}</p>
           </div>
         </div>
 
-        <span className="inline-flex min-w-9 items-center justify-center rounded-full bg-canvas px-3 py-1 text-sm font-bold text-brand-800">
+        <span className="inline-flex min-w-9 items-center justify-center rounded-full border border-abaca-200 bg-white px-3 py-1 font-sans text-xs font-bold tabular-nums text-charcoal-900">
           {count}
         </span>
       </div>
 
-      <div className="divide-y divide-stone-100">
-        {children}
-      </div>
+      <div className="divide-y divide-abaca-100">{children}</div>
     </section>
   );
 }
@@ -119,10 +109,10 @@ function ArtisanCard({
   return (
     <article
       aria-busy={busy}
-      className="flex flex-col gap-4 px-5 py-4 transition-colors hover:bg-[#fffdf8] sm:flex-row sm:items-center sm:justify-between sm:px-6"
+      className="flex flex-col gap-4 px-5 py-4 transition-colors hover:bg-canvas/70 sm:flex-row sm:items-center sm:justify-between sm:px-6"
     >
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#4b1717] to-[#9E2A2B] font-serif text-lg font-bold text-white">
+      <div className="flex min-w-0 items-start gap-3.5">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-ochre-300 bg-ecru font-serif text-base font-bold text-crimson-700">
           {artisan.name.trim().charAt(0).toUpperCase() || (
             <UserRound size={18} aria-hidden="true" />
           )}
@@ -132,91 +122,95 @@ function ArtisanCard({
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href={`/admin/artisans/${artisan.id}`}
-              className="break-words font-semibold text-brand-900 underline-offset-4 hover:text-brand-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ochre-700"
+              className="break-words text-sm font-bold text-charcoal-900 underline-offset-4 hover:text-crimson-700 hover:underline sm:text-base"
             >
               {artisan.name}
             </Link>
 
             <span
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusStyles[status]}`}
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${statusStyles[status]}`}
             >
-              {status === 'approved' && (
-                <CheckCircle2 size={12} aria-hidden="true" />
-              )}
-
-              {status === 'pending' && (
-                <Clock3 size={12} aria-hidden="true" />
-              )}
-
+              {status === 'approved' && <CheckCircle2 size={11} aria-hidden="true" />}
+              {status === 'pending' && <Clock3 size={11} aria-hidden="true" />}
               {(status === 'rejected' || status === 'suspended') && (
-                <ShieldAlert size={12} aria-hidden="true" />
+                <ShieldAlert size={11} aria-hidden="true" />
               )}
-
-              {getStatusLabel(status)}
+              <span>{getStatusLabel(status)}</span>
             </span>
           </div>
 
-          <p className="mt-1 break-all text-sm text-stone-500">
-            {artisan.email}
-          </p>
+          <p className="mt-0.5 break-all text-xs text-charcoal-500">{artisan.email}</p>
 
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500">
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-abaca-700">
             <span>
-              <span className="font-medium text-stone-700">Craft:</span>{' '}
+              <strong className="text-charcoal-800">Craft:</strong>{' '}
               {artisan.craft_type || 'Not specified'}
             </span>
 
             <span className="inline-flex items-center gap-1">
-              <MapPin size={12} aria-hidden="true" />
-              {artisan.location || 'Location not specified'}
+              <MapPin size={12} className="text-ochre-700" aria-hidden="true" />
+              <span>{artisan.location || 'Location not specified'}</span>
             </span>
 
-            <span className="inline-flex items-center gap-1">
-              <Package size={12} aria-hidden="true" />
-              {artisan.productCount}{' '}
-              {artisan.productCount === 1 ? 'product' : 'products'}
+            <span className="inline-flex items-center gap-1 font-sans tabular-nums">
+              <Package size={12} className="text-ochre-700" aria-hidden="true" />
+              <span>
+                {artisan.productCount} {artisan.productCount === 1 ? 'product' : 'products'}
+              </span>
             </span>
           </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 sm:justify-end">
-        {actions}
-      </div>
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end">{actions}</div>
     </article>
   );
 }
 
 export default function ArtisansClient({
   initial,
+  initialFilter = 'all',
 }: {
   initial: ArtisanRow[];
+  initialFilter?: FilterStatus;
 }) {
   const router = useRouter();
 
   const [artisans, setArtisans] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [msg, setMsg] = useState('');
+  const [confirmAction, setConfirmAction] = useState<{
+    id: number;
+    status: 'rejected' | 'suspended';
+  } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null
+  );
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<FilterStatus>('all');
+  const [filter, setFilter] = useState<FilterStatus>(initialFilter);
 
-  const counts = useMemo(() => ({
-    total: artisans.length,
-    registered: artisans.filter((a) => !a.application_submitted).length,
-    pending: artisans.filter(
-      (a) => a.application_submitted && a.verification_status === 'pending'
-    ).length,
-    approved: artisans.filter(
-      (a) => a.verification_status === 'approved'
-    ).length,
-    restricted: artisans.filter(
-      (a) =>
-        a.application_submitted &&
-        (a.verification_status === 'rejected' ||
-          a.verification_status === 'suspended')
-    ).length,
-  }), [artisans]);
+  const counts = useMemo(
+    () => ({
+      all: artisans.length,
+      not_submitted: artisans.filter((a) => !a.application_submitted).length,
+      pending: artisans.filter(
+        (a) => a.application_submitted && a.verification_status === 'pending'
+      ).length,
+      approved: artisans.filter((a) => a.verification_status === 'approved').length,
+      rejected: artisans.filter(
+        (a) => a.application_submitted && a.verification_status === 'rejected'
+      ).length,
+      suspended: artisans.filter(
+        (a) => a.application_submitted && a.verification_status === 'suspended'
+      ).length,
+      restricted: artisans.filter(
+        (a) =>
+          a.application_submitted &&
+          (a.verification_status === 'rejected' || a.verification_status === 'suspended')
+      ).length,
+    }),
+    [artisans]
+  );
 
   const filteredGroups = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -224,15 +218,11 @@ export default function ArtisansClient({
     const matches = artisans.filter((artisan) => {
       const matchesSearch =
         !term ||
-        [
-          artisan.name,
-          artisan.email,
-          artisan.craft_type ?? '',
-          artisan.location ?? '',
-        ].some((value) => value.toLowerCase().includes(term));
+        [artisan.name, artisan.email, artisan.craft_type ?? '', artisan.location ?? ''].some(
+          (value) => value.toLowerCase().includes(term)
+        );
 
-      const matchesStatus =
-        filter === 'all' || getStatus(artisan) === filter;
+      const matchesStatus = filter === 'all' || getStatus(artisan) === filter;
 
       return matchesSearch && matchesStatus;
     });
@@ -242,14 +232,11 @@ export default function ArtisansClient({
       pending: matches.filter(
         (a) => a.application_submitted && a.verification_status === 'pending'
       ),
-      approved: matches.filter(
-        (a) => a.verification_status === 'approved'
-      ),
+      approved: matches.filter((a) => a.verification_status === 'approved'),
       other: matches.filter(
         (a) =>
           a.application_submitted &&
-          (a.verification_status === 'rejected' ||
-            a.verification_status === 'suspended')
+          (a.verification_status === 'rejected' || a.verification_status === 'suspended')
       ),
     };
   }, [artisans, search, filter]);
@@ -259,43 +246,44 @@ export default function ArtisansClient({
     0
   );
 
-  async function setStatus(id: number, status: ArtisanStatus) {
+  async function setStatus(id: number, status: ArtisanStatus, artisanName: string) {
     setBusy(true);
     setBusyId(id);
-    setMsg('');
+    setFeedback(null);
 
     try {
       const res = await fetch('/api/admin/artisan-status', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          artisan_id: id,
-          status,
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ artisan_id: id, status }),
       });
 
       const data = await res.json();
 
       if (!res.ok || data.status !== 'success') {
-        setMsg(data.message ?? 'Unable to update artisan status.');
+        setFeedback({
+          type: 'error',
+          text: data.message ?? 'Unable to update artisan status.',
+        });
         return;
       }
 
       setArtisans((current) =>
         current.map((artisan) =>
-          artisan.id === id
-            ? { ...artisan, verification_status: status }
-            : artisan
+          artisan.id === id ? { ...artisan, verification_status: status } : artisan
         )
       );
-
+      setConfirmAction(null);
+      setFeedback({
+        type: 'success',
+        text: `${artisanName} updated to "${getStatusLabel(status)}".`,
+      });
       router.refresh();
     } catch {
-      setMsg(
-        'Unable to update artisan status. Check your connection and try again.'
-      );
+      setFeedback({
+        type: 'error',
+        text: 'Unable to update artisan status. Check your connection and try again.',
+      });
     } finally {
       setBusy(false);
       setBusyId(null);
@@ -303,201 +291,231 @@ export default function ArtisansClient({
   }
 
   const profileLinkClass =
-    'inline-flex min-h-10 items-center justify-center rounded-xl border border-abaca-300 bg-white px-3.5 py-2 text-sm font-semibold text-brand-800 transition hover:border-ochre-400 hover:bg-ochre-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ochre-700';
+    'inline-flex min-h-9 items-center justify-center rounded-xl border border-abaca-300 bg-white px-3.5 py-2 text-xs font-bold text-charcoal-800 transition hover:border-ochre-500 hover:bg-ochre-50';
 
   const actionClass =
-    'inline-flex min-h-10 items-center justify-center rounded-xl px-3.5 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2';
+    'inline-flex min-h-9 items-center justify-center rounded-xl px-3.5 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50';
 
   return (
-    <div className="mt-6 min-w-0 space-y-6 pb-8">
-      {/* Page introduction */}
-
-
-      {/* Summary cards */}
-      <section
-        aria-label="Artisan account summary"
-        className="grid grid-cols-2 gap-3 xl:grid-cols-4"
-      >
-        {[
-          {
-            label: 'Not submitted',
-            value: counts.registered,
-            color: 'bg-blue-500',
-            description: 'Registered accounts',
-          },
-          {
-            label: 'Pending',
-            value: counts.pending,
-            color: 'bg-amber-500',
-            description: 'Awaiting review',
-          },
-          {
-            label: 'Approved',
-            value: counts.approved,
-            color: 'bg-emerald-500',
-            description: 'Verified artisans',
-          },
-          {
-            label: 'Restricted',
-            value: counts.restricted,
-            color: 'bg-red-500',
-            description: 'Rejected or suspended',
-          },
-        ].map((item) => (
-          <article
-            key={item.label}
-            className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-medium text-stone-500 sm:text-sm">
-                {item.label}
-              </p>
-              <span className={`h-2.5 w-2.5 rounded-full ${item.color}`} />
-            </div>
-
-            <p className="mt-2 text-2xl font-bold tabular-nums text-stone-800">
-              {item.value}
+    <div className="mt-6 min-w-0 space-y-6 pb-8 font-sans">
+      {/* 1. CLICKABLE ACCOUNT OVERVIEW */}
+      <section aria-label="Artisan account summary" className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-serif text-lg font-bold text-charcoal-900">
+              Account Overview
+            </h2>
+            <p className="text-xs text-abaca-700">
+              Tap a card below to filter artisans by verification stage.
             </p>
-
-            <p className="mt-1 text-xs text-stone-400">
-              {item.description}
-            </p>
-          </article>
-        ))}
-      </section>
-
-      {/* Search and filters */}
-      <section className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <div className="min-w-0 flex-1">
-            <label
-              htmlFor="artisan-search"
-              className="mb-1.5 block text-xs font-semibold text-stone-600"
-            >
-              Search artisans
-            </label>
-
-            <div className="relative">
-              <Search
-                size={17}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400"
-                aria-hidden="true"
-              />
-
-              <input
-                id="artisan-search"
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Name, email, craft, or location..."
-                className="min-h-11 w-full rounded-lg border border-stone-300 bg-white py-2 pl-9 pr-3 text-sm text-stone-800 outline-none transition placeholder:text-stone-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-100"
-              />
-            </div>
           </div>
-
-          <div className="sm:w-56">
-            <label
-              htmlFor="artisan-filter"
-              className="mb-1.5 block text-xs font-semibold text-stone-600"
-            >
-              Verification status
-            </label>
-
-            <select
-              id="artisan-filter"
-              value={filter}
-              onChange={(event) =>
-                setFilter(event.target.value as FilterStatus)
-              }
-              className="min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-700 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-100"
-            >
-              <option value="all">All artisans</option>
-              <option value="not_submitted">Not submitted</option>
-              <option value="pending">Pending review</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected</option>
-              <option value="suspended">Suspended</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3">
-          <p className="text-xs text-stone-500">
-            Showing{' '}
-            <span className="font-semibold text-stone-700">
-              {filteredCount}
-            </span>{' '}
-            of{' '}
-            <span className="font-semibold text-stone-700">
-              {artisans.length}
-            </span>{' '}
-            artisans
-          </p>
-
-          {(search || filter !== 'all') && (
+          {filter !== 'all' && (
             <button
               type="button"
-              onClick={() => {
-                setSearch('');
-                setFilter('all');
-              }}
-              className="text-xs font-semibold text-brand-700 hover:text-brand-900 hover:underline"
+              onClick={() => setFilter('all')}
+              className="text-xs font-bold text-crimson-700 hover:underline"
             >
-              Clear filters
+              Show all artisans
             </button>
           )}
         </div>
+
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {[
+            {
+              key: 'pending' as const,
+              label: 'Pending Review',
+              value: counts.pending,
+              description: 'Awaiting your decision',
+              Icon: Clock3,
+            },
+            {
+              key: 'approved' as const,
+              label: 'Approved',
+              value: counts.approved,
+              description: 'Active verified makers',
+              Icon: UserCheck,
+            },
+            {
+              key: 'not_submitted' as const,
+              label: 'Not Submitted',
+              value: counts.not_submitted,
+              description: 'Registered, no KYC yet',
+              Icon: UserRound,
+            },
+            {
+              key: 'suspended' as const,
+              label: 'Restricted',
+              value: counts.restricted,
+              description: 'Rejected or suspended',
+              Icon: ShieldAlert,
+            },
+          ].map((item) => {
+            const active =
+              item.key === 'suspended'
+                ? filter === 'suspended' || filter === 'rejected'
+                : filter === item.key;
+            const Icon = item.Icon;
+            return (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => setFilter(active ? 'all' : item.key)}
+                aria-pressed={active}
+                className={`group rounded-2xl border p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-md ${
+                  active
+                    ? 'border-crimson-600 bg-ochre-50/70 ring-2 ring-crimson-500/15'
+                    : 'border-abaca-200 bg-white hover:border-ochre-400'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+                      active
+                        ? 'bg-crimson-600 text-white'
+                        : 'bg-ochre-50 text-ochre-800 group-hover:bg-ochre-100'
+                    }`}
+                  >
+                    <Icon size={17} aria-hidden="true" />
+                  </span>
+                  <span className="font-sans text-2xl font-bold tabular-nums text-charcoal-900">
+                    {item.value}
+                  </span>
+                </div>
+
+                <p className="mt-3 text-xs font-bold text-charcoal-900">{item.label}</p>
+                <p className="mt-0.5 text-[11px] text-abaca-700">{item.description}</p>
+              </button>
+            );
+          })}
+        </div>
       </section>
 
-      {/* Error message */}
-      {msg && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-        >
-          <AlertCircle size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
-          <p className="flex-1">{msg}</p>
+      {/* 2. SEARCH & FILTER PILLS */}
+      <section className="space-y-3 rounded-2xl border border-abaca-200 bg-white p-4 shadow-xs sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-serif text-lg font-bold text-charcoal-900">Find Artisans</h2>
+            <p className="text-xs text-abaca-700">
+              Showing{' '}
+              <strong className="font-sans tabular-nums text-charcoal-900">{filteredCount}</strong>{' '}
+              of <span className="font-sans tabular-nums">{artisans.length}</span> artisan
+              {artisans.length === 1 ? '' : 's'}
+            </p>
+          </div>
 
+          <div className="relative w-full sm:max-w-sm">
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-abaca-700"
+              aria-hidden="true"
+            />
+            <input
+              id="artisan-search"
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search name, email, craft, or location..."
+              aria-label="Search artisans"
+              className="w-full rounded-xl border border-abaca-200 bg-canvas py-2.5 pl-10 pr-9 text-xs text-charcoal-900 outline-none transition placeholder:text-abaca-500 focus:border-ochre-600 focus:bg-white"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-abaca-700 hover:text-charcoal-900"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-abaca-100 pt-3">
+          {(
+            [
+              { key: 'all', label: 'All' },
+              { key: 'pending', label: 'Pending Review' },
+              { key: 'approved', label: 'Approved' },
+              { key: 'not_submitted', label: 'Not Submitted' },
+              { key: 'rejected', label: 'Rejected' },
+              { key: 'suspended', label: 'Suspended' },
+            ] as const
+          ).map((tab) => {
+            const active = filter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setFilter(tab.key)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+                  active
+                    ? 'border-crimson-600 bg-crimson-600 text-white shadow-xs'
+                    : 'border-abaca-200 bg-white text-charcoal-700 hover:border-ochre-400 hover:bg-ochre-50'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-sans text-[10px] tabular-nums ${
+                    active ? 'bg-white/20 text-white' : 'bg-canvas text-abaca-700'
+                  }`}
+                >
+                  {counts[tab.key]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* FEEDBACK BANNER */}
+      {feedback && (
+        <div
+          role={feedback.type === 'error' ? 'alert' : 'status'}
+          className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-xs font-semibold sm:text-sm ${
+            feedback.type === 'success'
+              ? 'border-ochre-300 bg-ochre-50 text-ochre-900'
+              : 'border-crimson-200 bg-crimson-50 text-crimson-800'
+          }`}
+        >
+          {feedback.type === 'success' ? (
+            <CheckCircle2 size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <AlertCircle size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
+          )}
+          <p className="flex-1">{feedback.text}</p>
           <button
             type="button"
-            onClick={() => setMsg('')}
+            onClick={() => setFeedback(null)}
             aria-label="Dismiss message"
-            className="rounded p-0.5 hover:bg-red-100"
+            className="rounded p-0.5 hover:bg-black/5"
           >
-            <X size={16} aria-hidden="true" />
+            <X size={15} aria-hidden="true" />
           </button>
         </div>
       )}
 
-      {/* Artisan sections */}
+      {/* 3. ARTISAN GROUPS */}
       {artisans.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-abaca-300 bg-white/70 px-6 py-12 text-center">
-          <Users
-            size={28}
-            className="mx-auto text-ochre-700"
-            aria-hidden="true"
-          />
-          <h2 className="mt-3 font-serif text-xl font-bold text-brand-900">
+        <div className="rounded-2xl border border-dashed border-abaca-300 bg-white px-6 py-12 text-center">
+          <Users size={28} className="mx-auto text-ochre-700" aria-hidden="true" />
+          <h2 className="mt-3 font-serif text-xl font-bold text-charcoal-900">
             No artisan accounts yet
           </h2>
-          <p className="mt-1 text-sm text-stone-500">
-            Artisan accounts will appear here when someone registers.
+          <p className="mt-1 text-xs text-charcoal-500 sm:text-sm">
+            Artisan accounts will appear here when makers register.
           </p>
         </div>
       ) : filteredCount === 0 ? (
-        <div className="rounded-2xl border border-dashed border-abaca-300 bg-white/70 px-6 py-12 text-center">
-          <Search
-            size={26}
-            className="mx-auto text-ochre-700"
-            aria-hidden="true"
-          />
-          <h2 className="mt-3 font-serif text-xl font-bold text-brand-900">
+        <div className="rounded-2xl border border-dashed border-abaca-300 bg-white px-6 py-12 text-center">
+          <Search size={26} className="mx-auto text-ochre-700" aria-hidden="true" />
+          <h2 className="mt-3 font-serif text-xl font-bold text-charcoal-900">
             No artisan accounts match your filters
           </h2>
-          <p className="mt-1 text-sm text-stone-500">
-            Try another search term or change the verification filter.
+          <p className="mt-1 text-xs text-charcoal-500 sm:text-sm">
+            Try another search term or choose a different verification filter.
           </p>
-
           <button
             type="button"
             onClick={() => {
@@ -506,15 +524,152 @@ export default function ArtisansClient({
             }}
             className={`${profileLinkClass} mt-4`}
           >
-            Clear filters
+            Clear Filters
           </button>
         </div>
       ) : (
         <div className="space-y-5">
+          {filteredGroups.pending.length > 0 && (
+            <ArtisanSection
+              title="Pending Applications"
+              description="Review the artisan's documents and verification details before deciding."
+              count={filteredGroups.pending.length}
+              icon={Clock3}
+            >
+              {filteredGroups.pending.map((artisan) => {
+                const isConfirmingReject =
+                  confirmAction?.id === artisan.id && confirmAction.status === 'rejected';
+                return (
+                  <ArtisanCard
+                    key={artisan.id}
+                    artisan={artisan}
+                    busy={busy}
+                    actions={
+                      <>
+                        <Link
+                          href={`/admin/artisans/${artisan.id}`}
+                          className={profileLinkClass}
+                        >
+                          Review Profile
+                        </Link>
+
+                        <button
+                          type="button"
+                          className={`${actionClass} bg-crimson-600 text-white hover:bg-crimson-700`}
+                          disabled={busy}
+                          onClick={() => void setStatus(artisan.id, 'approved', artisan.name)}
+                        >
+                          {busyId === artisan.id ? 'Updating…' : 'Approve'}
+                        </button>
+
+                        {isConfirmingReject ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void setStatus(artisan.id, 'rejected', artisan.name)}
+                              className={`${actionClass} bg-crimson-700 text-white hover:bg-crimson-800`}
+                            >
+                              Confirm Reject
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setConfirmAction(null)}
+                              className={profileLinkClass}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`${actionClass} border border-crimson-200 bg-white text-crimson-700 hover:bg-crimson-50`}
+                            disabled={busy}
+                            onClick={() =>
+                              setConfirmAction({ id: artisan.id, status: 'rejected' })
+                            }
+                          >
+                            Reject
+                          </button>
+                        )}
+                      </>
+                    }
+                  />
+                );
+              })}
+            </ArtisanSection>
+          )}
+
+          {filteredGroups.approved.length > 0 && (
+            <ArtisanSection
+              title="Approved Artisans"
+              description="Active artisan accounts with access to marketplace selling and workshop tools."
+              count={filteredGroups.approved.length}
+              icon={CheckCircle2}
+            >
+              {filteredGroups.approved.map((artisan) => {
+                const isConfirmingSuspend =
+                  confirmAction?.id === artisan.id && confirmAction.status === 'suspended';
+                return (
+                  <ArtisanCard
+                    key={artisan.id}
+                    artisan={artisan}
+                    busy={busy}
+                    actions={
+                      <>
+                        <Link
+                          href={`/admin/artisans/${artisan.id}`}
+                          className={profileLinkClass}
+                        >
+                          Manage Profile
+                        </Link>
+
+                        {isConfirmingSuspend ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void setStatus(artisan.id, 'suspended', artisan.name)
+                              }
+                              className={`${actionClass} bg-crimson-700 text-white hover:bg-crimson-800`}
+                            >
+                              Confirm Suspend
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => setConfirmAction(null)}
+                              className={profileLinkClass}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`${actionClass} border border-abaca-300 bg-white text-charcoal-800 hover:border-crimson-300 hover:bg-crimson-50 hover:text-crimson-700`}
+                            disabled={busy}
+                            onClick={() =>
+                              setConfirmAction({ id: artisan.id, status: 'suspended' })
+                            }
+                          >
+                            Suspend
+                          </button>
+                        )}
+                      </>
+                    }
+                  />
+                );
+              })}
+            </ArtisanSection>
+          )}
+
           {filteredGroups.registered.length > 0 && (
             <ArtisanSection
-              title="Registered accounts"
-              description="Accounts that have not submitted artisan verification yet."
+              title="Registered Accounts (Not Submitted)"
+              description="Accounts that have signed up but have not submitted verification documents yet."
               count={filteredGroups.registered.length}
               icon={UserRound}
             >
@@ -528,89 +683,8 @@ export default function ArtisansClient({
                       href={`/admin/artisans/${artisan.id}`}
                       className={profileLinkClass}
                     >
-                      Manage profile
+                      Manage Profile
                     </Link>
-                  }
-                />
-              ))}
-            </ArtisanSection>
-          )}
-
-          {filteredGroups.pending.length > 0 && (
-            <ArtisanSection
-              title="Pending applications"
-              description="Review the artisanâ€™s documents and verification details before deciding."
-              count={filteredGroups.pending.length}
-              icon={Clock3}
-            >
-              {filteredGroups.pending.map((artisan) => (
-                <ArtisanCard
-                  key={artisan.id}
-                  artisan={artisan}
-                  busy={busy}
-                  actions={
-                    <>
-                      <Link
-                        href={`/admin/artisans/${artisan.id}`}
-                        className={profileLinkClass}
-                      >
-                        Review profile
-                      </Link>
-
-                      <button
-                        type="button"
-                        className={`${actionClass} bg-emerald-700 text-white hover:bg-emerald-800 focus-visible:outline-emerald-700`}
-                        disabled={busy}
-                        onClick={() => setStatus(artisan.id, 'approved')}
-                      >
-                        {busyId === artisan.id ? 'Updating...' : 'Approve'}
-                      </button>
-
-                      <button
-                        type="button"
-                        className={`${actionClass} border border-red-200 bg-white text-red-700 hover:bg-red-50 focus-visible:outline-red-700`}
-                        disabled={busy}
-                        onClick={() => setStatus(artisan.id, 'rejected')}
-                      >
-                        Reject
-                      </button>
-                    </>
-                  }
-                />
-              ))}
-            </ArtisanSection>
-          )}
-
-          {filteredGroups.approved.length > 0 && (
-            <ArtisanSection
-              title="Approved artisans"
-              description="Active artisan accounts with access to the marketplace tools."
-              count={filteredGroups.approved.length}
-              icon={CheckCircle2}
-            >
-              {filteredGroups.approved.map((artisan) => (
-                <ArtisanCard
-                  key={artisan.id}
-                  artisan={artisan}
-                  busy={busy}
-                  actions={
-                    <>
-                      <Link
-                        href={`/admin/artisans/${artisan.id}`}
-                        className={profileLinkClass}
-                      >
-                        Manage profile
-                      </Link>
-
-                      <button
-                        type="button"
-                        className={`${actionClass} border border-stone-300 bg-white text-stone-700 hover:bg-stone-100 focus-visible:outline-stone-700`}
-                        disabled={busy}
-                        onClick={() => setStatus(artisan.id, 'suspended')}
-                      >
-                        Suspend
-                      </button>
-                    </>
                   }
                 />
               ))}
@@ -619,8 +693,8 @@ export default function ArtisansClient({
 
           {filteredGroups.other.length > 0 && (
             <ArtisanSection
-              title="Rejected and suspended artisans"
-              description="Accounts that need a status change before artisan tools are available."
+              title="Rejected & Suspended Artisans"
+              description="Accounts requiring restoration before artisan tools become available again."
               count={filteredGroups.other.length}
               icon={ShieldAlert}
             >
@@ -635,16 +709,16 @@ export default function ArtisansClient({
                         href={`/admin/artisans/${artisan.id}`}
                         className={profileLinkClass}
                       >
-                        Manage profile
+                        Manage Profile
                       </Link>
 
                       <button
                         type="button"
-                        className={`${actionClass} bg-brand-800 text-white hover:bg-brand-900 focus-visible:outline-brand-800`}
+                        className={`${actionClass} bg-ochre-600 text-white hover:bg-ochre-700`}
                         disabled={busy}
-                        onClick={() => setStatus(artisan.id, 'approved')}
+                        onClick={() => void setStatus(artisan.id, 'approved', artisan.name)}
                       >
-                        Restore access
+                        {busyId === artisan.id ? 'Updating…' : 'Restore Access'}
                       </button>
                     </>
                   }
