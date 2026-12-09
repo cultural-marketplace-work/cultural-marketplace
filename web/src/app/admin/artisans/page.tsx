@@ -4,7 +4,22 @@ import { BadgeCheck, Users } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminArtisansPage() {
+export default async function AdminArtisansPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ filter?: string }>;
+}) {
+  const sp = searchParams ? await searchParams : {};
+  const rawFilter = sp.filter;
+  const initialFilter =
+    rawFilter === 'pending' ||
+    rawFilter === 'approved' ||
+    rawFilter === 'rejected' ||
+    rawFilter === 'suspended' ||
+    rawFilter === 'not_submitted'
+      ? rawFilter
+      : 'all';
+
   const [artisans, counts] = await Promise.all([
     listAllArtisansAdmin(),
     getProductCountsByArtisan(),
@@ -15,7 +30,7 @@ export default async function AdminArtisansPage() {
   }));
 
   return (
-    <div className="mx-auto max-w-7xl">
+    <div className="mx-auto max-w-6xl font-sans">
       <section className="relative isolate overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-[#4b1717] via-[#7f2422] to-[#9E2A2B] px-6 py-7 text-white shadow-lg sm:px-9 sm:py-9">
         <div
           aria-hidden="true"
@@ -34,24 +49,27 @@ export default async function AdminArtisansPage() {
               Review applications, manage artisan accounts, and support the makers behind each craft.
             </p>
           </div>
-          <div className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-semibold text-ochre-100">
+          <div className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-semibold tabular-nums text-ochre-100">
             <BadgeCheck size={17} aria-hidden="true" />
             {artisans.length} {artisans.length === 1 ? 'artisan account' : 'artisan accounts'}
           </div>
         </div>
       </section>
-    <div>
-      <ArtisansClient initial={withProducts.map((a) => ({
-        id: a.id,
-        name: a.name,
-        email: a.email,
-        craft_type: a.craft_type,
-        location: a.location,
-        verification_status: a.verification_status,
-        application_submitted: a.application_submitted !== false,
-        productCount: a.productCount,
-      }))} />
-    </div>
+      <div>
+        <ArtisansClient
+          initialFilter={initialFilter}
+          initial={withProducts.map((a) => ({
+            id: a.id,
+            name: a.name,
+            email: a.email,
+            craft_type: a.craft_type,
+            location: a.location,
+            verification_status: a.verification_status,
+            application_submitted: a.application_submitted !== false,
+            productCount: a.productCount,
+          }))}
+        />
+      </div>
     </div>
   );
 }

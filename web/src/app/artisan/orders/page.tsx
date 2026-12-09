@@ -55,14 +55,18 @@ export default async function ArtisanOrdersPage() {
           order_id: o.order_id,
           product_name: o.product_name,
           quantity: o.quantity,
+          price: Number(o.price),
           variant: o.selected_variant,
           customer: o.customer_name ?? 'Customer',
-          payment: o.order?.payment_method ?? 'cash_on_delivery',
+          payment: o.order?.payment_method ?? 'gcash',
           status: o.status,
           purchase_type: o.purchase_type,
           attendee_name: o.attendee_name ?? null,
           attendee_for: o.attendee_for ?? null,
           tracking_number: trackings.get(o.id) ?? o.tracking_number ?? null,
+          created_at: o.order?.created_at ?? null,
+          shipping_address: o.order?.shipping_address ?? null,
+          notes: o.order?.notes ?? null,
         }))}
       />
     </div>
