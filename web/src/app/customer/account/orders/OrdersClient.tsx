@@ -321,19 +321,17 @@ function SummaryCard({
     <button
       type="button"
       onClick={onClick}
-      className={`group rounded-2xl border p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-md ${
-        active
-          ? 'border-crimson-600 bg-ochre-50/70 ring-2 ring-crimson-500/15'
-          : 'border-abaca-200 bg-white hover:border-ochre-400'
-      }`}
+      className={`group rounded-2xl border p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-md ${active
+        ? 'border-crimson-600 bg-ochre-50/70 ring-2 ring-crimson-500/15'
+        : 'border-abaca-200 bg-white hover:border-ochre-400'
+        }`}
     >
       <div className="flex items-center justify-between">
         <span
-          className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
-            active
-              ? 'bg-crimson-600 text-white'
-              : 'bg-ochre-50 text-ochre-800 group-hover:bg-ochre-100'
-          }`}
+          className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${active
+            ? 'bg-crimson-600 text-white'
+            : 'bg-ochre-50 text-ochre-800 group-hover:bg-ochre-100'
+            }`}
         >
           {icon}
         </span>
@@ -365,31 +363,28 @@ function ItemProgressBar({ item, orderStatusVal }: { item: OrderItemRow; orderSt
           return (
             <div key={stepLabel} className="flex flex-1 items-center gap-1.5">
               <span
-                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-                  completed
-                    ? 'bg-crimson-600 text-white'
-                    : 'border border-abaca-300 bg-white text-abaca-700'
-                }`}
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${completed
+                  ? 'bg-crimson-600 text-white'
+                  : 'border border-abaca-300 bg-white text-abaca-700'
+                  }`}
               >
                 {completed ? <Check size={11} aria-hidden="true" /> : idx + 1}
               </span>
               <span
-                className={`truncate text-[11px] ${
-                  isCurrent
-                    ? 'font-bold text-crimson-700'
-                    : completed
+                className={`truncate text-[11px] ${isCurrent
+                  ? 'font-bold text-crimson-700'
+                  : completed
                     ? 'font-semibold text-charcoal-800'
                     : 'text-abaca-700'
-                }`}
+                  }`}
               >
                 {stepLabel}
               </span>
               {idx < steps.length - 1 && (
                 <span
                   aria-hidden="true"
-                  className={`hidden h-0.5 flex-1 rounded-full sm:block ${
-                    idx < stepIndex ? 'bg-crimson-600' : 'bg-abaca-200'
-                  }`}
+                  className={`hidden h-0.5 flex-1 rounded-full sm:block ${idx < stepIndex ? 'bg-crimson-600' : 'bg-abaca-200'
+                    }`}
                 />
               )}
             </div>
@@ -716,13 +711,13 @@ export default function OrdersClient({
         previous.map((order) =>
           order.id === cancellingOrder.id
             ? {
-                ...order,
+              ...order,
+              status: 'cancelled',
+              items: order.items.map((item) => ({
+                ...item,
                 status: 'cancelled',
-                items: order.items.map((item) => ({
-                  ...item,
-                  status: 'cancelled',
-                })),
-              }
+              })),
+            }
             : order
         )
       );
@@ -795,11 +790,10 @@ export default function OrdersClient({
       {msg && (
         <div
           role="status"
-          className={`flex items-start gap-3 rounded-xl border p-4 text-sm font-medium ${
-            msg.type === 'success'
-              ? 'border-ochre-300 bg-ochre-50 text-ochre-900'
-              : 'border-crimson-200 bg-crimson-50 text-crimson-800'
-          }`}
+          className={`flex items-start gap-3 rounded-xl border p-4 text-sm font-medium ${msg.type === 'success'
+            ? 'border-ochre-300 bg-ochre-50 text-ochre-900'
+            : 'border-crimson-200 bg-crimson-50 text-crimson-800'
+            }`}
         >
           <span className="mt-0.5 shrink-0">
             {msg.type === 'success' ? (
@@ -950,19 +944,17 @@ export default function OrdersClient({
                 key={item.key}
                 type="button"
                 onClick={() => setFilter(item.key)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition ${
-                  active
-                    ? 'border-crimson-600 bg-crimson-600 text-white shadow-xs'
-                    : 'border-abaca-200 bg-white text-charcoal-700 hover:border-ochre-400 hover:bg-ochre-50'
-                }`}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold transition ${active
+                  ? 'border-crimson-600 bg-crimson-600 text-white shadow-xs'
+                  : 'border-abaca-200 bg-white text-charcoal-700 hover:border-ochre-400 hover:bg-ochre-50'
+                  }`}
               >
                 <span>{item.label}</span>
                 <span
-                  className={`rounded-full px-1.5 py-0.5 font-sans tabular-nums text-[10px] ${
-                    active
-                      ? 'bg-white/20 text-white'
-                      : 'bg-canvas text-abaca-700'
-                  }`}
+                  className={`rounded-full px-1.5 py-0.5 font-sans tabular-nums text-[10px] ${active
+                    ? 'bg-white/20 text-white'
+                    : 'bg-canvas text-abaca-700'
+                    }`}
                 >
                   {tabCount}
                 </span>
@@ -1011,11 +1003,10 @@ export default function OrdersClient({
               return (
                 <article
                   key={order.id}
-                  className={`overflow-hidden rounded-2xl border bg-white shadow-xs transition hover:shadow-md ${
-                    targetOrderId === order.id && targetReviewItemId
-                      ? 'border-ochre-500 ring-2 ring-ochre-400/30'
-                      : 'border-abaca-200'
-                  }`}
+                  className={`overflow-hidden rounded-2xl border bg-white shadow-xs transition hover:shadow-md ${targetOrderId === order.id && targetReviewItemId
+                    ? 'border-ochre-500 ring-2 ring-ochre-400/30'
+                    : 'border-abaca-200'
+                    }`}
                 >
                   {/* ORDER HEADER */}
                   <div className="border-b border-abaca-100 bg-canvas/70 p-4 sm:p-5">
@@ -1101,13 +1092,12 @@ export default function OrdersClient({
                     {/* PLAIN-LANGUAGE GUIDANCE */}
                     {guidance && (
                       <div
-                        className={`mt-3 rounded-xl border px-3.5 py-2 text-xs font-medium ${
-                          guidance.tone === 'crimson'
-                            ? 'border-crimson-200 bg-crimson-50/70 text-crimson-800'
-                            : guidance.tone === 'ochre'
+                        className={`mt-3 rounded-xl border px-3.5 py-2 text-xs font-medium ${guidance.tone === 'crimson'
+                          ? 'border-crimson-200 bg-crimson-50/70 text-crimson-800'
+                          : guidance.tone === 'ochre'
                             ? 'border-ochre-200 bg-ochre-50/80 text-ochre-900'
                             : 'border-abaca-200 bg-white text-charcoal-600'
-                        }`}
+                          }`}
                       >
                         {guidance.text}
                       </div>
@@ -1349,11 +1339,10 @@ export default function OrdersClient({
                                   >
                                     <span
                                       aria-hidden="true"
-                                      className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${
-                                        index === item.activity.length - 1
-                                          ? 'bg-crimson-600 ring-4 ring-crimson-100'
-                                          : 'bg-abaca-300'
-                                      }`}
+                                      className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${index === item.activity.length - 1
+                                        ? 'bg-crimson-600 ring-4 ring-crimson-100'
+                                        : 'bg-abaca-300'
+                                        }`}
                                     />
                                     <div className="min-w-0">
                                       <p className="text-xs font-bold text-charcoal-900">

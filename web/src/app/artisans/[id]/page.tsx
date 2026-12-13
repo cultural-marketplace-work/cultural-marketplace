@@ -40,10 +40,10 @@ export default async function ArtisanProfilePage({ params }: { params: Promise<{
               <img
                 src={artisan.profile_picture}
                 alt={artisan.name}
-                className="h-28 w-28 sm:h-36 sm:w-36 rounded-3xl object-cover border-4 border-ochre-300 shadow-md bg-stone-100"
+                className="h-28 w-28 sm:h-36 sm:w-36 rounded-full object-cover border-4 border-ochre-300 shadow-md bg-stone-100"
               />
             ) : (
-              <div className="flex h-28 w-28 sm:h-36 sm:w-36 items-center justify-center rounded-3xl bg-gradient-to-br from-charcoal-950 to-crimson-800 text-3xl font-sculpted font-bold text-ochre-300 shadow-md border-4 border-ochre-300">
+              <div className="flex h-28 w-28 sm:h-36 sm:w-36 items-center justify-center rounded-full bg-gradient-to-br from-charcoal-950 to-crimson-800 text-3xl font-sculpted font-bold text-ochre-300 shadow-md border-4 border-ochre-300">
                 {artisan.name.slice(0, 2).toUpperCase()}
               </div>
             )}
