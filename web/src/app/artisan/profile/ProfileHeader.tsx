@@ -75,7 +75,7 @@ export default function ProfileHeader({
       <div aria-hidden="true" className="absolute -right-20 -top-32 -z-10 h-80 w-80 rounded-full border border-white/10" />
       <div aria-hidden="true" className="absolute -right-8 -top-20 -z-10 h-56 w-56 rounded-full border border-white/10" />
       <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-6">
-        <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl border-2 border-ochre-300 bg-white/10 shadow-md sm:h-28 sm:w-28">
+        <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-full border-2 border-ochre-300 bg-white/10 shadow-md sm:h-28 sm:w-28">
           {photo ? (
             <img src={photo} alt={`${name}'s profile`} className="h-full w-full object-cover" />
           ) : (

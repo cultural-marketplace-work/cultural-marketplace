@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { compressImage, fileToDataUrl, dataUrlToFile } from '@/lib/imageCompress';
 import { extractOcrFields, type OcrApplicantFields } from '@/lib/ocrFields';
+import { prepareOcrCanvases, rotateCanvas } from '@/lib/ocrPreprocess';
 import { VALID_ARTISAN_ID_TYPES } from '@/lib/validArtisanIdTypes';
 import {
   createLivenessSession,
@@ -148,7 +149,19 @@ export default function ArtisanRegistrationForm({
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrHint, setOcrHint] = useState('');
   const [cachedOcr, setCachedOcr] = useState<Partial<Record<'front' | 'back', OcrApplicantFields>> | null>(null);
+  const cachedOcrRef = useRef<Partial<Record<'front' | 'back', OcrApplicantFields>> | null>(null);
+  const ocrRawTextRef = useRef<Partial<Record<'front' | 'back', string>>>({});
   const ocrWorkerRef = useRef<Promise<Tesseract.Worker> | null>(null);
+
+  function updateCachedOcr(
+    updater: (
+      prev: Partial<Record<'front' | 'back', OcrApplicantFields>> | null
+    ) => Partial<Record<'front' | 'back', OcrApplicantFields>> | null
+  ) {
+    const next = updater(cachedOcrRef.current);
+    cachedOcrRef.current = next;
+    setCachedOcr(next);
+  }
 
   // Files
   const [idFront, setIdFront] = useState<File | null>(null);
@@ -234,7 +247,10 @@ export default function ArtisanRegistrationForm({
         } else if (data.step === 'verify') {
           setStep('face');
         }
-        if (data.cachedOcr) setCachedOcr(data.cachedOcr);
+        if (data.cachedOcr) {
+          cachedOcrRef.current = data.cachedOcr;
+          setCachedOcr(data.cachedOcr);
+        }
         if (data.ocrHint) setOcrHint(data.ocrHint);
 
         // Restore image previews & rebuild File objects
@@ -342,6 +358,8 @@ export default function ArtisanRegistrationForm({
     });
     setToken('');
     setStep(applicant ? 'id' : 'account');
+    cachedOcrRef.current = null;
+    ocrRawTextRef.current = {};
     setCachedOcr(null);
     setOcrHint('');
     setIdFront(null); setIdBack(null); setSelfie(null); setAffiliationProof(null); setProductSamples([]);
@@ -475,22 +493,28 @@ export default function ArtisanRegistrationForm({
     }
   }
 
-  // 3. Fast Automatic & Editable OCR Handler
+  // 3. Fast Multi-Pass On-Device OCR Handler (Contrast Stretch + Binarization + Orientation Recovery)
   async function handleIdUpload(rawFile: File, side: 'front' | 'back') {
     setError('');
     setOcrBusy(true);
-    setOcrHint(`Compressing the ${side} of your ID…`);
-    const previousOcr = cachedOcr?.[side];
+    setOcrHint(`Preparing the ${side} of your ID…`);
+    const previousOcr = cachedOcrRef.current?.[side];
     let workerPromise: Promise<Tesseract.Worker> | null = null;
     let imageReady = false;
 
     try {
-      setCachedOcr((prev) => {
-        const next = { ...(prev ?? {}) };
+      delete ocrRawTextRef.current[side];
+      updateCachedOcr((prev) => {
+        if (!prev) return null;
+        const next = { ...prev };
         delete next[side];
-        return next;
+        return Object.keys(next).length ? next : null;
       });
-      const compressed = await compressImage(rawFile, 1000, 1000, 0.75);
+
+      let compressed = await compressImage(rawFile, 1600, 1600, 0.85);
+      if (compressed.size > 2 * 1024 * 1024) {
+        compressed = await compressImage(rawFile, 1200, 1200, 0.78);
+      }
       if (compressed.size > 2 * 1024 * 1024) {
         throw new Error('The image is still too large after compression.');
       }
@@ -509,7 +533,10 @@ export default function ArtisanRegistrationForm({
         imageReady = true;
       }
 
-      setOcrHint(`Preparing on-device OCR for the ${side}…`);
+      setOcrHint(`Enhancing ${side} image contrast for OCR…`);
+      const { contrastCanvas, binaryCanvas } = await prepareOcrCanvases(rawFile);
+
+      setOcrHint(`Loading on-device OCR engine…`);
       workerPromise = ocrWorkerRef.current;
       if (!workerPromise) {
         workerPromise = import('tesseract.js').then(({ createWorker }) =>
@@ -529,13 +556,57 @@ export default function ArtisanRegistrationForm({
       let worker: Tesseract.Worker;
       try {
         worker = await workerPromise;
-      } catch (error) {
+      } catch (err) {
         if (ocrWorkerRef.current === workerPromise) ocrWorkerRef.current = null;
-        throw error;
+        throw err;
       }
 
-      const { data } = await worker.recognize(compressed);
-      const fields = extractOcrFields(data.text);
+      // Pass 1: Contrast-normalized grayscale at high resolution
+      const pass1 = await worker.recognize(contrastCanvas);
+      let combinedText = pass1.data.text || '';
+      let fields = extractOcrFields(combinedText);
+
+      // Pass 2: Binarized pass if key details or ID type weren't captured cleanly
+      if (!fields.detected_id_type || !fields.id_number || !fields.full_name) {
+        setOcrHint(`Re-scanning ${side} with high-contrast filter…`);
+        const pass2 = await worker.recognize(binaryCanvas);
+        if (pass2.data.text) {
+          combinedText = `${combinedText}\n${pass2.data.text}`;
+          fields = extractOcrFields(combinedText);
+        }
+      }
+
+      // Pass 3: Orientation recovery if the photo appears sideways or upside down
+      const alnumCount = combinedText.replace(/[^A-Z0-9]/gi, '').length;
+      if (!fields.detected_id_type && (alnumCount < 45 || (!fields.id_number && !fields.full_name))) {
+        for (const angle of [90, 270, 180] as const) {
+          setOcrHint(`Checking rotated orientation (${angle}°) for ${side}…`);
+          const rotated = rotateCanvas(contrastCanvas, angle);
+          const rotPass = await worker.recognize(rotated);
+          const rotFields = extractOcrFields(rotPass.data.text || '');
+          const rotAlnum = (rotPass.data.text || '').replace(/[^A-Z0-9]/gi, '').length;
+
+          if (
+            rotFields.detected_id_type ||
+            rotFields.id_number ||
+            rotFields.full_name ||
+            rotAlnum > alnumCount + 20
+          ) {
+            combinedText = `${rotPass.data.text}\n${combinedText}`;
+            fields = extractOcrFields(combinedText);
+            if (fields.detected_id_type && (fields.id_number || fields.full_name)) {
+              break;
+            }
+          }
+        }
+      }
+
+      ocrRawTextRef.current[side] = combinedText;
+      const bothSidesText = [ocrRawTextRef.current.front, ocrRawTextRef.current.back]
+        .filter(Boolean)
+        .join('\n');
+      const bothSidesFields = extractOcrFields(bothSidesText);
+
       const applicantFields: OcrApplicantFields = {
         full_name: fields.full_name,
         id_number: fields.id_number,
@@ -544,48 +615,67 @@ export default function ArtisanRegistrationForm({
         id_expiry_date: fields.id_expiry_date,
         id_expiry_label_found: fields.id_expiry_label_found,
         ocr_readable: fields.ocr_readable,
-        detected_id_type: fields.detected_id_type,
+        detected_id_type: fields.detected_id_type ?? bothSidesFields.detected_id_type,
       };
-      const priorOcr: Partial<Record<'front' | 'back', OcrApplicantFields>> = { ...(cachedOcr ?? {}) };
-      delete priorOcr[side];
-      const combinedOcr = { ...priorOcr, [side]: applicantFields };
-      setCachedOcr(combinedOcr);
+
+      updateCachedOcr((prev) => ({
+        ...(prev ?? {}),
+        [side]: applicantFields,
+      }));
+
+      const resolvedName = applicantFields.full_name ?? bothSidesFields.full_name;
+      const resolvedIdNumber = applicantFields.id_number ?? bothSidesFields.id_number;
+      const resolvedDob = applicantFields.dob ?? bothSidesFields.dob;
+      const resolvedExpiry = applicantFields.id_expiry_date ?? bothSidesFields.id_expiry_date;
+      const resolvedAddress = applicantFields.address ?? bothSidesFields.address;
 
       setForm((prev) => {
         const currentIdNumber = prev.id_number.trim();
         const currentDob = prev.dob.trim();
         const currentIdExpiryDate = prev.id_expiry_date.trim();
         const currentName = prev.name.trim();
-        const isPreviousOcrIdNumber = Boolean(previousOcr?.id_number?.trim()) &&
+        const isPreviousOcrIdNumber =
+          Boolean(previousOcr?.id_number?.trim()) &&
           currentIdNumber === previousOcr?.id_number?.trim();
-        const isPreviousOcrDob = Boolean(previousOcr?.dob?.trim()) &&
-          currentDob === previousOcr?.dob?.trim();
-        const isPreviousOcrExpiryDate = Boolean(previousOcr?.id_expiry_date?.trim()) &&
+        const isPreviousOcrDob =
+          Boolean(previousOcr?.dob?.trim()) && currentDob === previousOcr?.dob?.trim();
+        const isPreviousOcrExpiryDate =
+          Boolean(previousOcr?.id_expiry_date?.trim()) &&
           currentIdExpiryDate === previousOcr?.id_expiry_date?.trim();
-        const isPreviousOcrName = Boolean(previousOcr?.full_name?.trim()) &&
+        const isPreviousOcrName =
+          Boolean(previousOcr?.full_name?.trim()) &&
           currentName === previousOcr?.full_name?.trim();
         const applicantName = applicant?.name?.trim() ?? '';
         const applicantLocation = applicant?.location?.trim() ?? '';
         const isUneditedAccountName = Boolean(applicantName) && currentName === applicantName;
-        const isUneditedAccountAddress = Boolean(applicantLocation) &&
-          prev.location.trim() === applicantLocation;
+        const isUneditedAccountAddress =
+          Boolean(applicantLocation) && prev.location.trim() === applicantLocation;
+
         return {
           ...prev,
-          name: applicantFields.full_name && (isPreviousOcrName || isUneditedAccountName || !currentName)
-            ? applicantFields.full_name
-            : prev.name,
-          id_number: currentIdNumber.toUpperCase() === 'ENTITY' || isPreviousOcrIdNumber
-            ? applicantFields.id_number ?? ''
-            : applicantFields.id_number && !currentIdNumber ? applicantFields.id_number : prev.id_number,
+          name:
+            resolvedName && (isPreviousOcrName || isUneditedAccountName || !currentName)
+              ? resolvedName
+              : prev.name,
+          id_number:
+            currentIdNumber.toUpperCase() === 'ENTITY' || isPreviousOcrIdNumber
+              ? resolvedIdNumber ?? ''
+              : resolvedIdNumber && !currentIdNumber
+                ? resolvedIdNumber
+                : prev.id_number,
           dob: isPreviousOcrDob
-            ? applicantFields.dob ?? ''
-            : applicantFields.dob && !currentDob ? applicantFields.dob : prev.dob,
-          id_expiry_date: isPreviousOcrExpiryDate || !currentIdExpiryDate
-            ? applicantFields.id_expiry_date ?? ''
-            : prev.id_expiry_date,
-          location: applicantFields.address && (!prev.location.trim() || isUneditedAccountAddress)
-            ? applicantFields.address
-            : prev.location,
+            ? resolvedDob ?? ''
+            : resolvedDob && !currentDob
+              ? resolvedDob
+              : prev.dob,
+          id_expiry_date:
+            isPreviousOcrExpiryDate || !currentIdExpiryDate
+              ? resolvedExpiry ?? ''
+              : prev.id_expiry_date,
+          location:
+            resolvedAddress && (!prev.location.trim() || isUneditedAccountAddress)
+              ? resolvedAddress
+              : prev.location,
         };
       });
 
@@ -596,17 +686,27 @@ export default function ArtisanRegistrationForm({
         applicantFields.address && 'Address',
       ].filter(Boolean);
 
-      setOcrHint(itemsFound.length
-        ? `ID ${side} attached. Auto-filled ${itemsFound.join(', ')}.`
-        : `ID ${side} attached. OCR did not detect applicant details.`);
+      const detectedNote = applicantFields.detected_id_type
+        ? ` (${applicantFields.detected_id_type})`
+        : '';
+
+      setOcrHint(
+        itemsFound.length
+          ? `ID ${side} read${detectedNote}. Auto-filled ${itemsFound.join(', ')}.`
+          : applicantFields.detected_id_type
+            ? `ID ${side} attached${detectedNote}. You can review or enter any missing details on the next step.`
+            : `ID ${side} attached. OCR could not clearly read all details — try a brighter flat photo or tap Re-scan.`
+      );
     } catch (error) {
       console.error(`ID ${side} image processing failed:`, error);
       if (!imageReady) {
         setError('This photo could not be prepared on this device. Try a smaller image or take a new picture.');
       }
-      setOcrHint(imageReady
-        ? `ID ${side} attached, but OCR could not read it. An admin will need to review the ID.`
-        : 'Could not prepare this image. Try a smaller photo or take a new picture.');
+      setOcrHint(
+        imageReady
+          ? `ID ${side} attached, but OCR could not read it. An admin will need to review the ID.`
+          : 'Could not prepare this image. Try a smaller photo or take a new picture.'
+      );
     } finally {
       if (workerPromise && ocrWorkerRef.current === workerPromise) {
         ocrWorkerRef.current = null;
@@ -1792,7 +1892,18 @@ export default function ArtisanRegistrationForm({
                       type="button"
                       className="mt-1 text-[11px] text-stone-400 underline hover:text-red-600"
                       disabled={ocrBusy}
-                      onClick={() => { setIdFront(null); setIdFrontPreview(''); if (frontRef.current) frontRef.current.value = ''; }}
+                      onClick={() => {
+                        setIdFront(null);
+                        setIdFrontPreview('');
+                        delete ocrRawTextRef.current.front;
+                        updateCachedOcr((prev) => {
+                          if (!prev) return null;
+                          const next = { ...prev };
+                          delete next.front;
+                          return Object.keys(next).length ? next : null;
+                        });
+                        if (frontRef.current) frontRef.current.value = '';
+                      }}
                     >
                       Change
                     </button>
@@ -1861,7 +1972,18 @@ export default function ArtisanRegistrationForm({
                       type="button"
                       className="mt-1 text-[11px] text-stone-400 underline hover:text-red-600"
                       disabled={ocrBusy}
-                      onClick={() => { setIdBack(null); setIdBackPreview(''); if (backRef.current) backRef.current.value = ''; }}
+                      onClick={() => {
+                        setIdBack(null);
+                        setIdBackPreview('');
+                        delete ocrRawTextRef.current.back;
+                        updateCachedOcr((prev) => {
+                          if (!prev) return null;
+                          const next = { ...prev };
+                          delete next.back;
+                          return Object.keys(next).length ? next : null;
+                        });
+                        if (backRef.current) backRef.current.value = '';
+                      }}
                     >
                       Change
                     </button>
@@ -1927,9 +2049,22 @@ export default function ArtisanRegistrationForm({
               </div>
             )}
             {!ocrBusy && ocrHint && (
-              <p className={`rounded-lg border border-ochre-200 bg-ochre-50 font-semibold text-ochre-800 ${compactIdVerification ? 'p-1.5 text-[7px]' : 'p-2.5 text-xs'}`}>
-                {ocrHint}
-              </p>
+              <div className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ochre-200 bg-ochre-50 font-semibold text-ochre-800 ${compactIdVerification ? 'p-1.5 text-[7px]' : 'p-2.5 text-xs'}`}>
+                <p className="min-w-0 flex-1">{ocrHint}</p>
+                {(idFront || idBack) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (idFront) await handleIdUpload(idFront, 'front');
+                      if (idBack) await handleIdUpload(idBack, 'back');
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1 rounded border border-ochre-400 bg-white px-2 py-0.5 font-bold text-ochre-900 hover:bg-ochre-100"
+                  >
+                    <RefreshCw size={compactIdVerification ? 9 : 12} aria-hidden="true" />
+                    <span>Re-scan</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
           )}
