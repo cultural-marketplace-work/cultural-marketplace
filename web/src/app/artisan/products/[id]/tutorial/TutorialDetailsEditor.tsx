@@ -98,8 +98,6 @@ export default async function TutorialDetailsEditor({
       initialDetails={product.tutorial_details}
       initialTitle={product.tutorial_title}
       initialDescription={product.tutorial_description}
-      initialPrice={product.tutorial_price}
-      initialCapacity={product.tutorial_capacity}
       initialImage={product.tutorial_gallery?.[0] ?? null}
       initialLat={product.tutorial_lat}
       initialLng={product.tutorial_lng}

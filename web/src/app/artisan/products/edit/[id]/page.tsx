@@ -131,22 +131,9 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
             stock_quantity: String(product.stock_quantity),
             category: product.category ?? '',
             materials_used: product.materials_used ?? '',
-            has_tutorial: product.has_tutorial,
-            tutorial_title: product.tutorial_title ?? '',
-            tutorial_description: product.tutorial_description ?? '',
-            tutorial_price:
-              product.tutorial_price != null ? String(Number(product.tutorial_price)) : '',
-            tutorial_capacity:
-              product.tutorial_capacity != null ? String(product.tutorial_capacity) : '',
-            tutorial_fee_type: product.tutorial_fee_type ?? 'paid',
-            tutorial_location: product.tutorial_location ?? '',
-            tutorial_lat: product.tutorial_lat != null ? Number(product.tutorial_lat) : null,
-            tutorial_lng: product.tutorial_lng != null ? Number(product.tutorial_lng) : null,
           }}
           initialHasVariations={product.has_variations}
           initialVariations={product.variations_data ?? []}
-          initialTutorialDates={product.tutorial_dates ?? []}
-          tutorialManagedSeparately
         />
       </section>
 

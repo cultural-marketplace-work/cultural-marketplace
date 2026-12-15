@@ -43,7 +43,7 @@ export default async function CheckoutPage({
       let itemPrice = Number(p.price);
 
       if (i.purchase_type === 'workshop') {
-        itemPrice = p.tutorial_fee_type === 'free' ? 0 : Number(p.tutorial_price ?? p.price);
+        itemPrice = Number(i.selected_session?.price ?? 0);
       } else if (i.selected_variant && p.variations_data) {
         const matching = p.variations_data.filter(
           (x) =>

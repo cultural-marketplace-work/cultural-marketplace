@@ -27,15 +27,15 @@ insert into categories (id, name, type) values
   (7, 'Bags', 'product'), (8, 'Other', 'product'), (9, 'Weaving Workshop', 'experience')
 on conflict do nothing;
 
-insert into products (id, artisan_id, name, description, price, stock_quantity, category, status, nfc_tag_id, has_tutorial, tutorial_title, tutorial_description, tutorial_price, tutorial_capacity, tutorial_dates, tutorial_fee_type, tutorial_learnings, materials_used, has_variations, variation_pricing, variations_data) values
-  (1, 10, 'Hand Made Logo', 'Handwoven piece showcasing traditional Agusan del Sur patterns.', 150, 5, 'Weaving', 'active', null, false, null, null, null, null, null, null, null, 'Abaca fiber, natural dyes', false, false, null),
-  (3, 10, 'Tarpaulin Print', 'Custom printed tarpaulin for events and markets.', 99, 9, 'Other', 'active', null, false, null, null, null, null, null, null, null, null, false, false, null),
-  (17, 10, 'Basket', 'Handmade uway basket with cultural patterns. Includes NFC authenticity tag and bookable weaving tutorial.', 500, 500, 'Uway Crafts', 'active', '35:F3:D4:33:79', true, 'Learn Making Basket', 'Hands-on weaving session covering material preparation, traditional techniques, cultural meaning, and finishing.', 199.87, 200,
-    '[{"date":"2026-09-30","time_start":"13:14","time_end":"14:14","location":"P3, San Teodoro","lat":"8.1713902","lng":"125.9984985"},{"date":"2026-09-23","time_start":"22:14","time_end":"14:11","location":"Bunawan, Agusan del sur","lat":"8.1751677","lng":"125.9933733"}]',
-    'paid', '["Material Preparation","Traditional Techniques","Cultural Meaning","Finished Product"]', 'Uway vine', true, true,
+insert into products (id, artisan_id, name, description, price, stock_quantity, category, status, nfc_tag_id, has_tutorial, tutorial_title, tutorial_description, tutorial_dates, tutorial_learnings, materials_used, has_variations, variation_pricing, variations_data) values
+  (1, 10, 'Hand Made Logo', 'Handwoven piece showcasing traditional Agusan del Sur patterns.', 150, 5, 'Weaving', 'active', null, false, null, null, null, null, 'Abaca fiber, natural dyes', false, false, null),
+  (3, 10, 'Tarpaulin Print', 'Custom printed tarpaulin for events and markets.', 99, 9, 'Other', 'active', null, false, null, null, null, null, null, false, false, null),
+  (17, 10, 'Basket', 'Handmade uway basket with cultural patterns. Includes NFC authenticity tag and bookable weaving tutorial.', 500, 500, 'Uway Crafts', 'active', '35:F3:D4:33:79', true, 'Learn Making Basket', 'Hands-on weaving session covering material preparation, traditional techniques, cultural meaning, and finishing.',
+    '[{"date":"2026-09-30","time_start":"13:14","time_end":"14:14","price":199.87,"location":"P3, San Teodoro","lat":"8.1713902","lng":"125.9984985"},{"date":"2026-09-23","time_start":"22:14","time_end":"14:11","price":199.87,"location":"Bunawan, Agusan del sur","lat":"8.1751677","lng":"125.9933733"}]',
+    '["Material Preparation","Traditional Techniques","Cultural Meaning","Finished Product"]', 'Uway vine', true, true,
     '[{"name":"S","stock":79,"price":0,"type":"size","typeLabel":"Size"},{"name":"M","stock":77,"price":0,"type":"size","typeLabel":"Size"},{"name":"L","stock":78,"price":0,"type":"size","typeLabel":"Size"},{"name":"XL","stock":78,"price":0,"type":"size","typeLabel":"Size"},{"name":"Red","stock":78,"price":0,"type":"color","typeLabel":"Color"},{"name":"Black","stock":78,"price":0,"type":"color","typeLabel":"Color"},{"name":"A1","stock":78,"price":0,"type":"others","typeLabel":"Pattern"},{"name":"A2","stock":78,"price":0,"type":"others","typeLabel":"Pattern"}]'),
-  (18, 10, 'Slipper (Handwoven)', 'Comfortable handwoven slippers.', 50, 19, 'Bags', 'active', null, false, null, null, null, null, null, null, null, 'Buri palm', false, false, null),
-  (19, 10, 'Souvenir Keychain', 'Small woven souvenir keychains with per-variant pricing.', 200, 10, 'Bamboo Crafts', 'active', null, false, null, null, null, null, null, null, null, 'Bamboo', true, true,
+  (18, 10, 'Slipper (Handwoven)', 'Comfortable handwoven slippers.', 50, 19, 'Bags', 'active', null, false, null, null, null, null, 'Buri palm', false, false, null),
+  (19, 10, 'Souvenir Keychain', 'Small woven souvenir keychains with per-variant pricing.', 200, 10, 'Bamboo Crafts', 'active', null, false, null, null, null, null, 'Bamboo', true, true,
     '[{"name":"S","stock":20,"price":20,"type":"size","typeLabel":"Price ₱20"},{"name":"L","stock":20,"price":49.93,"type":"size","typeLabel":"Price ₱49.93"},{"name":"Pink","stock":30,"price":50,"type":"color","typeLabel":"Price ₱50"}]')
 on conflict do nothing;
 

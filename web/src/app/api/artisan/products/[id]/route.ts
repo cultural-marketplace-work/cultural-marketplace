@@ -16,8 +16,6 @@ function isTutorialDetails(value: unknown): value is TutorialDetails {
     'barangay',
     'complete_address',
     'fee_inclusion',
-    'cancellation_policy',
-    'refund_policy',
     'attendance_instructions',
   ];
 
@@ -26,10 +24,6 @@ function isTutorialDetails(value: unknown): value is TutorialDetails {
     && Number.isInteger(details.duration_minutes)
     && details.duration_minutes > 0
     && ['Beginner', 'Intermediate', 'Advanced'].includes(String(details.skill_level))
-    && (details.minimum_participants === null
-      || (typeof details.minimum_participants === 'number'
-        && Number.isInteger(details.minimum_participants)
-        && details.minimum_participants > 0))
     && Array.isArray(details.languages)
     && details.languages.length > 0
     && details.languages.every((language) => typeof language === 'string' && Boolean(language.trim()))
@@ -42,7 +36,6 @@ function isTutorialDetails(value: unknown): value is TutorialDetails {
 
 function isTutorialSession(
   value: unknown,
-  maximumParticipants: number,
   existingSessions: Array<{ date?: string; time_start?: string; time_end?: string }> = []
 ): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -77,7 +70,9 @@ function isTutorialSession(
     && typeof session.available_slots === 'number'
     && Number.isInteger(session.available_slots)
     && session.available_slots > 0
-    && session.available_slots <= maximumParticipants
+    && typeof session.price === 'number'
+    && Number.isFinite(session.price)
+    && session.price >= 0
     && typeof session.location === 'string'
     && Boolean(session.location.trim())
     && typeof session.venue_street === 'string'
@@ -122,7 +117,6 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     if (!isTutorialDetails(b.tutorial_details)) {
       return NextResponse.json({ status: 'error', message: 'Please complete all required tutorial details.' }, { status: 422 });
     }
-    const maximumParticipants = Number(b.tutorial_capacity);
     const sessions = b.tutorial_dates;
     const outcomes = b.tutorial_learnings;
     const sessionKeys = Array.isArray(sessions)
@@ -142,26 +136,12 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       || typeof b.tutorial_location !== 'string'
       || !b.tutorial_location.trim()
       || b.tutorial_location.length > 255
-      || !Number.isInteger(maximumParticipants)
-      || maximumParticipants < 1
-      || (b.tutorial_details.minimum_participants !== null
-        && b.tutorial_details.minimum_participants > maximumParticipants)
       || !Array.isArray(sessions)
       || sessions.length < 1
-      || !sessions.every((session) => isTutorialSession(
-        session,
-        maximumParticipants,
-        existing.tutorial_dates ?? []
-      ))
+      || !sessions.every((session) => isTutorialSession(session, existing.tutorial_dates ?? []))
       || new Set(sessionKeys).size !== sessions.length
       || !Array.isArray(outcomes)
       || !outcomes.some((outcome) => typeof outcome === 'string' && Boolean(outcome.trim()))
-      || typeof b.tutorial_price !== 'number'
-      || !Number.isFinite(b.tutorial_price)
-      || b.tutorial_price < 0
-      || !['paid', 'free'].includes(String(b.tutorial_fee_type))
-      || (b.tutorial_fee_type === 'free' && b.tutorial_price !== 0)
-      || (b.tutorial_fee_type === 'paid' && b.tutorial_price === 0)
       || typeof b.tutorial_lat !== 'number'
       || b.tutorial_lat < -90
       || b.tutorial_lat > 90
@@ -201,13 +181,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     has_tutorial: typeof b.has_tutorial === 'boolean' ? b.has_tutorial : undefined,
     tutorial_title: (b.tutorial_title as string) ?? undefined,
     tutorial_description: (b.tutorial_description as string) ?? undefined,
-    tutorial_price: b.tutorial_price !== undefined ? (b.tutorial_price === null ? null : Number(b.tutorial_price)) : undefined,
-    tutorial_capacity: b.tutorial_capacity !== undefined ? (b.tutorial_capacity === null ? null : Number(b.tutorial_capacity)) : undefined,
     tutorial_location: (b.tutorial_location as string) ?? undefined,
     tutorial_lat: b.tutorial_lat !== undefined ? (b.tutorial_lat === null ? null : Number(b.tutorial_lat)) : undefined,
     tutorial_lng: b.tutorial_lng !== undefined ? (b.tutorial_lng === null ? null : Number(b.tutorial_lng)) : undefined,
     tutorial_dates: b.tutorial_dates !== undefined ? (b.tutorial_dates as never) : undefined,
-    tutorial_fee_type: (b.tutorial_fee_type as 'paid' | 'free') ?? undefined,
     tutorial_learnings: Array.isArray(b.tutorial_learnings)
       ? b.tutorial_learnings.filter((item): item is string => typeof item === 'string')
       : undefined,

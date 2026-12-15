@@ -115,9 +115,9 @@ export default async function ArtisanExperiencesPage() {
         initial={tutorials.map((p) => ({
           id: p.id,
           name: p.name,
-          price: Number(p.tutorial_price ?? p.price),
-          fee_type: p.tutorial_fee_type ?? (Number(p.tutorial_price) === 0 ? 'free' : 'paid'),
-          capacity: p.tutorial_capacity,
+          price: Number(p.tutorial_dates?.[0]?.price ?? 0),
+          fee_type: p.tutorial_dates?.[0]?.price === 0 ? 'free' : 'paid',
+          capacity: p.tutorial_dates?.[0]?.available_slots ?? 0,
           booked_count: (bookingsByProduct.get(p.id) ?? []).reduce((total, booking) => total + booking.quantity, 0),
           attendees: bookingsByProduct.get(p.id) ?? [],
           status: p.tutorial_status ?? 'accept_bookings',

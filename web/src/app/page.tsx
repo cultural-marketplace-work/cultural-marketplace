@@ -374,13 +374,13 @@ async function HomePageContent() {
                         )}
                         <div className="mt-1 flex items-baseline justify-between gap-1">
                           <span className="text-[10px] font-bold text-[#C5832B]">
-                            {w.tutorial_fee_type === 'free'
+                            {firstSession?.price === 0
                               ? 'FREE'
-                              : `₱${Number(w.tutorial_price ?? w.price).toFixed(2)}`}
+                              : `₱${Number(firstSession?.price ?? 0).toFixed(2)}`}
                           </span>
-                          {w.tutorial_capacity != null && (
+                          {firstSession?.available_slots != null && (
                             <span className="text-right text-[8px] text-stone-500">
-                              {w.tutorial_capacity} seats
+                              {firstSession.available_slots} seats
                             </span>
                           )}
                         </div>

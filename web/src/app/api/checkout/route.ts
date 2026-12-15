@@ -78,10 +78,9 @@ export async function POST(req: Request) {
             );
           }
         }
-        if (p.tutorial_capacity !== null && p.tutorial_capacity > 0) {
+        if (scheduledSession?.available_slots != null) {
           const booked = await getBookedSeatsCount(p.id, scheduledSession);
-          const sessionCapacity = scheduledSession?.available_slots ?? p.tutorial_capacity;
-          const available = Math.min(p.tutorial_capacity, sessionCapacity) - booked;
+          const available = scheduledSession.available_slots - booked;
           if (available < i.quantity) {
             return NextResponse.json(
               {
@@ -111,8 +110,9 @@ export async function POST(req: Request) {
     function getUnitPrice(item: (typeof items)[0]) {
       const p = item.product!;
       if (item.purchase_type === 'workshop') {
-        if (p.tutorial_fee_type === 'free') return 0;
-        return Number(p.tutorial_price ?? p.price);
+        const sessionPrice = item.selected_session?.price;
+        if (sessionPrice != null) return Number(sessionPrice);
+        return 0;
       }
       let price = Number(p.price);
       if (item.selected_variant && p.variations_data) {
