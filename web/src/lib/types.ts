@@ -106,12 +106,9 @@ export interface Product {
   tutorial_title: string | null;
   tutorial_description: string | null;
   tutorial_dates: TutorialDate[] | null;
-  tutorial_price: number | null;
-  tutorial_capacity: number | null;
   tutorial_location: string | null;
   tutorial_lat?: number | null;
   tutorial_lng?: number | null;
-  tutorial_fee_type: 'paid' | 'free' | null;
   tutorial_learnings: string[] | null;
   tutorial_things_to_bring?: string | null;
   tutorial_gallery?: string[] | null;
@@ -138,6 +135,7 @@ export interface TutorialDate {
   date: string;
   time_start: string;
   time_end: string;
+  price?: number;
   available_slots?: number;
   registration_deadline?: string;
   location?: string;
@@ -155,7 +153,6 @@ export interface TutorialDetails {
   category: string;
   duration_minutes: number;
   skill_level: 'Beginner' | 'Intermediate' | 'Advanced';
-  minimum_participants: number | null;
   languages: string[];
   materials_provided: 'all' | 'some' | 'bring_own';
   materials_requirements: string;
@@ -167,8 +164,6 @@ export interface TutorialDetails {
   complete_address: string;
   landmark: string;
   fee_inclusion: string;
-  cancellation_policy: string;
-  refund_policy: string;
   attendance_instructions: string;
   additional_notes: string;
 }

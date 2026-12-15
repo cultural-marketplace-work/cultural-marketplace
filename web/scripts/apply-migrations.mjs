@@ -33,6 +33,7 @@ const files = [
   '../supabase/migrations/0026_virtual_transactions_and_earnings.sql',
   '../supabase/migrations/0027_product_review_rating_index.sql',
   '../supabase/migrations/0028_order_item_status_history.sql',
+  '../supabase/migrations/0029_remove_legacy_tutorial_columns.sql',
 ];
 
 let failed = false;

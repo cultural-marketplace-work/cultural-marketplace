@@ -24,6 +24,7 @@ export interface TutorialSessionDraft {
   startTime: string;
   endTime: string;
   availableSlots: string;
+  fee: string;
   registrationDeadline: string;
   venueName: string;
   provinceCode: string;
@@ -54,9 +55,9 @@ function minutesBetween(start: string, end: string): number | null {
 export default function TutorialSessionFields({
   session,
   index,
-  maximumParticipants,
   durationUnit,
   minSessionDate,
+  commissionRate,
   addressOptions,
   canRemove,
   onUpdate,
@@ -64,9 +65,9 @@ export default function TutorialSessionFields({
 }: {
   session: TutorialSessionDraft;
   index: number;
-  maximumParticipants: number;
   durationUnit: 'minutes' | 'hours';
   minSessionDate: string;
+  commissionRate: number;
   addressOptions: TutorialAddressOption[];
   canRemove: boolean;
   onUpdate: (id: string, changes: Partial<TutorialSessionDraft>) => void;
@@ -96,6 +97,10 @@ export default function TutorialSessionFields({
     : '';
   const lastAddressKeyRef = useRef(addressKey);
   const duration = minutesBetween(session.startTime, session.endTime);
+  const feeNumber = Number(session.fee);
+  const feeIsValid = session.fee.trim() !== '' && Number.isFinite(feeNumber) && feeNumber >= 0;
+  const commission = feeIsValid ? feeNumber * commissionRate / 100 : 0;
+  const earnings = feeIsValid ? feeNumber - commission : 0;
   const completed = Boolean(session.date && new Date(`${session.date}T${session.endTime}:00`) < new Date());
   const slots = Number(session.availableSlots);
 
@@ -202,7 +207,20 @@ export default function TutorialSessionFields({
         </div>
         <div>
           <label htmlFor={`tutorial-session-slots-${session.id}`} className="mb-1.5 block text-sm font-semibold text-stone-700">Available Slots</label>
-          <input id={`tutorial-session-slots-${session.id}`} className="input min-h-11" type="number" min="1" step="1" max={maximumParticipants || undefined} value={session.availableSlots} onChange={(event) => onUpdate(session.id, { availableSlots: event.target.value })} required />
+          <input id={`tutorial-session-slots-${session.id}`} className="input min-h-11" type="number" min="1" step="1" value={session.availableSlots} onChange={(event) => onUpdate(session.id, { availableSlots: event.target.value })} required />
+        </div>
+        <div>
+          <label htmlFor={`tutorial-session-fee-${session.id}`} className="mb-1.5 block text-sm font-semibold text-stone-700">Session Fee (₱ per participant)</label>
+          <input
+            id={`tutorial-session-fee-${session.id}`}
+            className="input min-h-11"
+            type="number"
+            min="0"
+            step="0.01"
+            value={session.fee}
+            onChange={(event) => onUpdate(session.id, { fee: event.target.value })}
+            required
+          />
         </div>
         <div>
           <label htmlFor={`tutorial-session-deadline-${session.id}`} className="mb-1.5 block text-sm font-semibold text-stone-700">Registration Deadline</label>
@@ -217,6 +235,20 @@ export default function TutorialSessionFields({
           </p>
           <p className="mt-1 text-xs text-stone-600">Based on this session&apos;s date and remaining slots.</p>
         </div>
+      </div>
+
+      <div className="grid gap-3 rounded-xl border border-abaca-200 bg-canvas/60 p-4 sm:grid-cols-3">
+        <div>
+          <p className="text-xs text-stone-500">Platform commission ({commissionRate}%)</p>
+          <p className="mt-1 font-bold text-brand-900">₱{commission.toFixed(2)}</p>
+        </div>
+        <div>
+          <p className="text-xs text-stone-500">Estimated artisan earnings</p>
+          <p className="mt-1 font-bold text-green-800">₱{earnings.toFixed(2)}</p>
+        </div>
+        <p className="self-center text-xs leading-5 text-stone-500">
+          Calculated from this session&apos;s fee and the platform commission.
+        </p>
       </div>
 
       <div>

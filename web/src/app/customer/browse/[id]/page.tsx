@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import ProductRating from '@/components/ProductRating';
 import { getSession } from '@/lib/auth';
-import { getProduct, getArtisan, listProductReviews } from '@/lib/db';
+import { getProduct, getArtisan, getProductRatingStats, listProductReviews } from '@/lib/db';
 import ProductDetailClient from './ProductDetailClient';
 import ProductGallery from './ProductGallery';
 import { ProductVariationImageProvider } from './ProductVariationImageContext';
@@ -20,9 +21,10 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const [product, session] = await Promise.all([getProduct(productId), getSession()]);
   if (!product || product.status !== 'active') notFound();
 
-  const [artisan, reviews] = await Promise.all([
+  const [artisan, reviews, ratingStats] = await Promise.all([
     getArtisan(product.artisan_id),
     listProductReviews(product.id),
+    getProductRatingStats([product.id]),
   ]);
   const productReviews = reviews.filter((review) => review.purchase_type !== 'workshop');
   const workshopReviews = reviews.filter((review) => review.purchase_type === 'workshop');
@@ -31,26 +33,37 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const variationImages = (product.variations_data ?? [])
     .map((variation) => variation.image_path)
     .filter((image): image is string => Boolean(image));
-  const gallery = [...tutorialImages, ...(product.product_gallery ?? []), ...variationImages]
+  const gallery = [...(product.product_gallery ?? []), ...variationImages, ...tutorialImages]
     .filter((image, index, images) => image !== mainImage && images.indexOf(image) === index);
+
   return (
     <div className="flex min-h-screen flex-col bg-white">
       <Header />
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <ProductVariationImageProvider>
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <Link
-            href="/customer/browse"
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-abaca-200 bg-white px-3.5 text-sm font-semibold text-charcoal-700 transition hover:border-ochre-400 hover:bg-ochre-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-600"
-          >
-            <ArrowLeft size={16} aria-hidden="true" />
-            Back to crafts
-          </Link>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-charcoal-500">
-            Cultural Marketplace <span className="px-1 text-ochre-700">/</span>{' '}
-            {product.category || 'Handcrafted'}
-          </p>
+        <div
+          className={`mb-5 grid items-center gap-5 lg:gap-6 ${
+            product.has_tutorial
+              ? 'lg:grid-cols-[minmax(0,1.7fr)_minmax(310px,0.9fr)]'
+              : 'mx-auto w-full max-w-4xl lg:grid-cols-1'
+          }`}
+        >
+          <div>
+            <Link
+              href="/customer/browse"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-abaca-200 bg-white px-3.5 text-sm font-semibold text-charcoal-700 transition hover:border-ochre-400 hover:bg-ochre-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-600"
+            >
+              <ArrowLeft size={16} aria-hidden="true" />
+              Back to crafts
+            </Link>
+          </div>
+          {product.has_tutorial && (
+            <p className="hidden items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-crimson-700 lg:flex">
+              <Sparkles size={14} aria-hidden="true" />
+              Workshop available
+            </p>
+          )}
         </div>
 
         <div className={`grid items-start gap-5 lg:gap-6 ${product.has_tutorial ? 'lg:grid-cols-[minmax(0,1.7fr)_minmax(310px,0.9fr)]' : 'mx-auto w-full max-w-4xl lg:grid-cols-1'}`}>
@@ -72,27 +85,22 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
                     </span>
                   )}
                   {product.nfc_tag_id && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-ochre-300 bg-ochre-50 px-2.5 py-1 text-xs font-bold text-ochre-900">
+                    <Link
+                      href={`/verify/${encodeURIComponent(product.nfc_tag_id)}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-ochre-300 bg-ochre-50 px-2.5 py-1 text-xs font-bold text-ochre-900 transition hover:bg-ochre-100"
+                    >
                       <ShieldCheck size={14} aria-hidden="true" />
-                      NFC tagged
-                    </span>
+                      NFC Verified
+                    </Link>
                   )}
                 </div>
 
                 <h1 className="mt-3 font-serif text-2xl font-bold leading-tight text-charcoal-900 sm:text-3xl">
                   {product.name}
                 </h1>
-                <p className="mt-1 text-lg font-bold text-crimson-700">
-                  ₱{Number(product.price).toLocaleString('en-PH', {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}
-                </p>
-                <p className="mt-1 text-xs font-semibold text-ochre-800">
-                  {product.stock_quantity > 0
-                    ? `${product.stock_quantity} available`
-                    : 'Made to order'}
-                </p>
+                <div className="mt-1.5">
+                  <ProductRating rating={ratingStats[product.id]} size={11} />
+                </div>
 
                 <ProductDetailClient
                   product={product}
@@ -150,11 +158,17 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
                   >
                     {artisan.name}
                     {artisan.verification_status === 'approved' && (
-                      <CheckCircle2 size={16} strokeWidth={2.5} className="text-[#9E0000]" aria-label="Verified artisan" />
+                      <CheckCircle2 size={16} strokeWidth={2.5} className="text-crimson-700" aria-label="Verified artisan" />
                     )}
                   </Link>
                 </div>
               </div>
+              <ProductDetailClient
+                product={product}
+                loggedIn={session?.role === 'customer'}
+                view="message"
+                buttonLabel="Message artisan"
+              />
             </section>
           )}
           </div>

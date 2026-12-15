@@ -168,9 +168,9 @@ const artisanById = new Map(artisans.map((a) => [a.id, a]));
 
             <div className="mt-4 flex items-center justify-between border-t border-abaca-100 pt-3">
               <span className="font-mono text-xs font-bold text-charcoal-900">
-                {w.tutorial_fee_type === 'free'
+                {w.tutorial_dates?.[0]?.price === 0
                   ? 'FREE Workshop'
-                  : `₱${Number(w.tutorial_price ?? w.price).toFixed(2)} / attendee`}
+                  : `₱${Number(w.tutorial_dates?.[0]?.price ?? 0).toFixed(2)} / attendee`}
               </span>
               <Link href={`/customer/browse/${w.id}`} className="inline-flex items-center gap-1 text-xs font-semibold text-crimson-700 hover:underline">
                 Reserve Pass

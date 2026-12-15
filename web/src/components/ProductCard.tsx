@@ -121,13 +121,13 @@ export default function ProductCard({
 
               <div className="mt-1 flex items-baseline justify-between gap-2">
                 <span className="text-[10px] font-bold text-[#C5832B]">
-                  {product.tutorial_fee_type === 'free'
+                  {product.tutorial_dates?.[0]?.price === 0
                     ? 'FREE / person'
-                    : `₱${Number(product.tutorial_price ?? product.price).toFixed(2)} / person`}
+                    : `₱${Number(product.tutorial_dates?.[0]?.price ?? 0).toFixed(2)} / person`}
                 </span>
-                {product.tutorial_capacity != null && (
+                {product.tutorial_dates?.[0]?.available_slots != null && (
                   <span className="text-right text-[9px] text-stone-500">
-                    {product.tutorial_capacity} slots
+                    {product.tutorial_dates[0].available_slots} slots
                   </span>
                 )}
               </div>

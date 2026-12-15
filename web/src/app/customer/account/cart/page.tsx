@@ -65,10 +65,7 @@ export default async function CustomerAccountCartPage() {
           initialItems={cart.map((i) => {
             let itemPrice = Number(i.product?.price ?? 0);
             if (i.purchase_type === 'workshop') {
-              itemPrice =
-                i.product?.tutorial_fee_type === 'free'
-                  ? 0
-                  : Number(i.product?.tutorial_price ?? i.product?.price ?? 0);
+            itemPrice = Number(i.selected_session?.price ?? 0);
             } else if (i.selected_variant && i.product?.variations_data) {
               const matching = i.product.variations_data.filter(
                 (x) =>

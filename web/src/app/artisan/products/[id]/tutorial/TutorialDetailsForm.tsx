@@ -2,7 +2,6 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { AlertCircle, Camera, Check, LoaderCircle, Plus, Save, Upload } from 'lucide-react';
 import { LogoLoadingOverlay } from '@/components/LogoLoading';
 import { useToast } from '@/components/Toast';
@@ -98,8 +97,6 @@ export default function TutorialDetailsForm({
   initialDetails,
   initialTitle,
   initialDescription,
-  initialPrice,
-  initialCapacity,
   initialImage,
   initialLat,
   initialLng,
@@ -115,8 +112,6 @@ export default function TutorialDetailsForm({
   initialDetails?: TutorialDetails | null;
   initialTitle?: string | null;
   initialDescription?: string | null;
-  initialPrice?: number | null;
-  initialCapacity?: number | null;
   initialImage?: string | null;
   initialLat?: number | null;
   initialLng?: number | null;
@@ -126,7 +121,6 @@ export default function TutorialDetailsForm({
   addressOptions: TutorialAddressOption[];
   returnTo?: string;
 }) {
-  const router = useRouter();
   const toast = useToast();
   const imageInput = useRef<HTMLInputElement>(null);
   const sessionIdCounter = useRef(Math.max(1, initialTutorialDates.length));
@@ -138,10 +132,6 @@ export default function TutorialDetailsForm({
   const [imageUrl, setImageUrl] = useState<string | null>(initialImage ?? null);
   const [durationUnit, setDurationUnit] = useState<'minutes' | 'hours'>('hours');
   const [skillLevel, setSkillLevel] = useState<TutorialDetails['skill_level']>(initialDetails?.skill_level ?? 'Beginner');
-  const [maximumParticipants, setMaximumParticipants] = useState(String(initialCapacity ?? ''));
-  const [minimumParticipants, setMinimumParticipants] = useState(
-    initialDetails?.minimum_participants != null ? String(initialDetails.minimum_participants) : ''
-  );
   const [languages, setLanguages] = useState(
     (initialDetails?.languages ?? []).filter((language) => LANGUAGES.includes(language))
   );
@@ -188,7 +178,8 @@ export default function TutorialDetailsForm({
         date: date?.date ?? '',
         startTime: date?.time_start ?? '09:00',
         endTime: date?.time_end ?? '12:00',
-        availableSlots: String(date?.available_slots ?? initialCapacity ?? ''),
+        availableSlots: String(date?.available_slots ?? ''),
+        fee: date?.price != null ? String(date.price) : '',
         registrationDeadline: date?.registration_deadline ?? date?.date ?? '',
         venueName: date?.venue_meeting_place ?? initialDetails?.venue_name ?? '',
         provinceCode,
@@ -210,10 +201,7 @@ export default function TutorialDetailsForm({
   const removeSession = useCallback((id: string) => {
     setSessions((current) => current.filter((session) => session.id !== id));
   }, []);
-  const [fee, setFee] = useState(initialPrice != null ? String(initialPrice) : '');
   const [feeInclusion, setFeeInclusion] = useState(initialDetails?.fee_inclusion ?? '');
-  const [cancellationPolicy, setCancellationPolicy] = useState(initialDetails?.cancellation_policy ?? '');
-  const [refundPolicy, setRefundPolicy] = useState(initialDetails?.refund_policy ?? '');
   const [attendanceInstructions, setAttendanceInstructions] = useState(initialDetails?.attendance_instructions ?? '');
   const [additionalNotes, setAdditionalNotes] = useState(initialDetails?.additional_notes ?? '');
   const [error, setError] = useState('');
@@ -231,9 +219,6 @@ export default function TutorialDetailsForm({
     [sessions]
   );
   const calculatedDuration = sessionDurations[0] ?? null;
-  const feeNumber = Number(fee) || 0;
-  const commission = feeNumber * commissionRate / 100;
-  const earnings = feeNumber - commission;
   const categoryValue = category === OTHER ? otherCategory.trim() : category;
 
   function addSession() {
@@ -244,7 +229,7 @@ export default function TutorialDetailsForm({
         ...previous,
         id: `session-${sessionIdCounter.current++}`,
         date: '',
-        availableSlots: String(initialCapacity ?? previous.availableSlots),
+        availableSlots: previous.availableSlots,
         registrationDeadline: '',
         coordinates: { ...previous.coordinates },
         mapCenter: { ...previous.mapCenter },
@@ -295,8 +280,6 @@ export default function TutorialDetailsForm({
     setError('');
     setSaved(false);
 
-    const maxParticipants = Number(maximumParticipants);
-    const minParticipants = minimumParticipants ? Number(minimumParticipants) : null;
     if (!imageUrl) {
       reportError('Upload a main tutorial image before continuing.');
       return;
@@ -317,19 +300,18 @@ export default function TutorialDetailsForm({
       reportError('Choose at least one language used in the tutorial.');
       return;
     }
-    if (!Number.isInteger(maxParticipants) || maxParticipants < 1) {
-      reportError('Maximum participants must be a whole number greater than zero.');
-      return;
-    }
-    if (minParticipants != null && (!Number.isInteger(minParticipants) || minParticipants < 1 || minParticipants > maxParticipants)) {
-      reportError('Minimum participants must be a positive whole number no greater than the maximum.');
+    if (sessions.some((session) => {
+      const slots = Number(session.availableSlots);
+      return !Number.isInteger(slots) || slots < 1;
+    })) {
+      reportError('Each session must have a positive whole-number slot count.');
       return;
     }
     if (sessions.some((session) => {
-      const slots = Number(session.availableSlots);
-      return !Number.isInteger(slots) || slots < 1 || slots > maxParticipants;
+      const fee = Number(session.fee);
+      return session.fee.trim() === '' || !Number.isFinite(fee) || fee < 0;
     })) {
-      reportError('Each session must have a positive whole-number slot count no greater than the maximum participants.');
+      reportError('Enter a valid fee of zero or more for every session.');
       return;
     }
     if (sessions.some((session) => {
@@ -396,7 +378,6 @@ export default function TutorialDetailsForm({
         category: categoryValue,
         duration_minutes: calculatedDuration,
         skill_level: skillLevel,
-        minimum_participants: minParticipants,
         languages: languageList,
         materials_provided: materialsProvided,
         materials_requirements: materialsRequirements.trim(),
@@ -415,8 +396,6 @@ export default function TutorialDetailsForm({
         ]),
         landmark: primarySession.landmark.trim(),
         fee_inclusion: feeInclusion.trim(),
-        cancellation_policy: cancellationPolicy.trim(),
-        refund_policy: refundPolicy.trim(),
         attendance_instructions: attendanceInstructions.trim(),
         additional_notes: additionalNotes.trim(),
       };
@@ -436,9 +415,6 @@ export default function TutorialDetailsForm({
           tutorial_learnings: outcomeList,
           tutorial_things_to_bring: materialsRequirements.trim(),
           tutorial_details: tutorialDetails,
-          tutorial_fee_type: feeNumber === 0 ? 'free' : 'paid',
-          tutorial_price: feeNumber,
-          tutorial_capacity: maxParticipants,
           tutorial_location: venueLocation,
           tutorial_lat: primaryLat,
           tutorial_lng: primaryLng,
@@ -448,6 +424,7 @@ export default function TutorialDetailsForm({
               date: session.date,
               time_start: session.startTime,
               time_end: session.endTime,
+              price: Number(session.fee),
               available_slots: Number(session.availableSlots),
               registration_deadline: session.registrationDeadline,
               location: formatCompleteAddress([
@@ -474,13 +451,7 @@ export default function TutorialDetailsForm({
       if (!response.ok || data.status !== 'success') {
         throw new Error(data.message || 'Could not save your tutorial. Please try again.');
       }
-      if (returnTo === `/artisan/products/edit/${productId}`) {
-        setSaved(true);
-        toast.success('Tutorial details saved successfully.');
-        router.refresh();
-      } else {
-        router.push(returnTo);
-      }
+      window.location.href = 'http://localhost:3100/artisan/products';
     } catch (cause: unknown) {
       reportError(cause instanceof Error ? cause.message : 'Something went wrong. Please try again.');
     } finally {
@@ -577,24 +548,6 @@ export default function TutorialDetailsForm({
       <section className="space-y-5 rounded-2xl border border-abaca-200 bg-white p-5 shadow-sm">
         <h2 className="font-serif text-xl font-bold text-brand-900">Participants and materials</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="tutorial-maximum" className="mb-1.5 block text-sm font-semibold text-stone-700">Maximum Participants</label>
-            <input id="tutorial-maximum" className="input min-h-11" type="number" min="1" step="1" value={maximumParticipants} onChange={(event) => {
-              const nextValue = event.target.value;
-              setMaximumParticipants(nextValue);
-              if (nextValue) {
-                setSessions((current) => current.map((session) => (
-                  !session.availableSlots || Number(session.availableSlots) > Number(nextValue)
-                    ? { ...session, availableSlots: nextValue }
-                    : session
-                )));
-              }
-            }} required />
-          </div>
-          <div>
-            <label htmlFor="tutorial-minimum" className="mb-1.5 block text-sm font-semibold text-stone-700">Minimum Participants <span className="font-normal text-stone-500">(optional)</span></label>
-            <input id="tutorial-minimum" className="input min-h-11" type="number" min="1" step="1" value={minimumParticipants} onChange={(event) => setMinimumParticipants(event.target.value)} />
-          </div>
           <fieldset className="sm:col-span-2">
             <legend className="mb-2 text-sm font-semibold text-stone-700">Language Used</legend>
             <div className="flex flex-wrap gap-3">
@@ -696,9 +649,9 @@ export default function TutorialDetailsForm({
             key={session.id}
             session={session}
             index={index}
-            maximumParticipants={Number(maximumParticipants) || 0}
             durationUnit={durationUnit}
             minSessionDate={minSessionDate}
+            commissionRate={commissionRate}
             addressOptions={addressOptions}
             canRemove={sessions.length > 1}
             onUpdate={updateSession}
@@ -711,30 +664,13 @@ export default function TutorialDetailsForm({
         <h2 className="font-serif text-xl font-bold text-brand-900">Fee and policies</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="tutorial-fee" className="mb-1.5 block text-sm font-semibold text-stone-700">Tutorial Fee (₱ per participant)</label>
-            <input id="tutorial-fee" className="input min-h-11" type="number" min="0" step="0.01" value={fee} onChange={(event) => setFee(event.target.value)} required />
-          </div>
-          <div>
             <span className="mb-1.5 block text-sm font-semibold text-stone-700">Payment Method</span>
             <div className="input flex min-h-11 items-center bg-canvas text-sm text-stone-600">Handled by checkout · GCash for paid tutorials</div>
           </div>
         </div>
-        <div className="grid gap-3 rounded-xl border border-abaca-200 bg-canvas/60 p-4 sm:grid-cols-3">
-          <div><p className="text-xs text-stone-500">Platform commission ({commissionRate}%)</p><p className="mt-1 font-bold text-brand-900">₱{commission.toFixed(2)}</p></div>
-          <div><p className="text-xs text-stone-500">Estimated artisan earnings</p><p className="mt-1 font-bold text-green-800">₱{earnings.toFixed(2)}</p></div>
-          <p className="self-center text-xs leading-5 text-stone-500">Calculated automatically from your tutorial fee and the platform commission.</p>
-        </div>
         <div>
           <label htmlFor="tutorial-fee-inclusion" className="mb-1.5 block text-sm font-semibold text-stone-700">Fee Inclusion</label>
           <textarea id="tutorial-fee-inclusion" className="input min-h-20 resize-y" value={feeInclusion} onChange={(event) => setFeeInclusion(event.target.value)} required />
-        </div>
-        <div>
-          <label htmlFor="tutorial-cancellation" className="mb-1.5 block text-sm font-semibold text-stone-700">Cancellation Policy</label>
-          <textarea id="tutorial-cancellation" className="input min-h-20 resize-y" value={cancellationPolicy} onChange={(event) => setCancellationPolicy(event.target.value)} required />
-        </div>
-        <div>
-          <label htmlFor="tutorial-refund" className="mb-1.5 block text-sm font-semibold text-stone-700">Refund Policy</label>
-          <textarea id="tutorial-refund" className="input min-h-20 resize-y" value={refundPolicy} onChange={(event) => setRefundPolicy(event.target.value)} required />
         </div>
         <div>
           <label htmlFor="tutorial-attendance" className="mb-1.5 block text-sm font-semibold text-stone-700">Attendance Instructions</label>

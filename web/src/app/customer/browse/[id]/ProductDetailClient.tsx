@@ -2,9 +2,10 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  AlertCircle,
   CalendarDays,
   CheckCircle2,
   Clock3,
@@ -15,17 +16,93 @@ import {
   PackageCheck,
   Plus,
   Sparkles,
-  UsersRound,
   X,
 } from 'lucide-react';
 import { useToast } from '@/components/Toast';
-import type { Product, TutorialDate } from '@/lib/types';
+import type { Product, TutorialDate, Variation } from '@/lib/types';
 import { normalizeTutorialLearningOutcomes } from '@/lib/tutorialLearningOutcomes';
 import { useProductVariationImage } from './ProductVariationImageContext';
 import ExperienceMap from './ExperienceMap';
 
-type PurchaseView = 'product' | 'workshop';
+type PurchaseView = 'product' | 'workshop' | 'message';
 type PurchaseType = 'product' | 'workshop';
+
+const peso = (amount: number) =>
+  `₱${Number(amount || 0).toLocaleString('en-PH', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+function formatDuration(minutes?: number | null) {
+  if (!minutes || minutes <= 0) return null;
+  if (minutes < 60) return `${minutes} min`;
+  const hrs = Math.floor(minutes / 60);
+  const rem = minutes % 60;
+  const hrLabel = `${hrs} ${hrs === 1 ? 'hr' : 'hrs'}`;
+  return rem > 0 ? `${hrLabel} ${rem} min` : hrLabel;
+}
+
+function formatTime12h(value?: string | null) {
+  if (!value) return '';
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  if (!match) return value;
+  const h = Number(match[1]);
+  const m = match[2];
+  if (!Number.isInteger(h) || h < 0 || h > 23) return value;
+  const period = h >= 12 ? 'PM' : 'AM';
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${hour12}:${m} ${period}`;
+}
+
+function formatSessionDate(value: string) {
+  const date = new Date(`${value}T12:00:00`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString('en-PH', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
+}
+
+function sessionVenue(date: TutorialDate, fallback?: string | null) {
+  if (date.location?.trim()) return date.location;
+  const parts = [
+    date.venue_meeting_place,
+    date.venue_street,
+    date.venue_barangay,
+    date.venue_municipality,
+    date.venue_province,
+  ].filter((part): part is string => Boolean(part?.trim()));
+  return parts.join(', ') || fallback || 'Venue details will be shared by the artisan';
+}
+
+function parseListItems(value?: string | string[] | null): string[] {
+  const raw = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? value.split(/\r?\n/)
+      : [];
+  return raw
+    .map((entry) => entry.replace(/^[\s\-•*]+/, '').trim())
+    .filter(Boolean);
+}
+
+function isMeaningfulNote(value?: string | null): value is string {
+  if (!value) return false;
+  const trimmed = value.trim().toLowerCase();
+  return Boolean(trimmed) && !['none', 'n/a', 'na', 'no fee inclusion', 'nothing'].includes(trimmed);
+}
+
+function buildInitialVariants(grouped: Record<string, Variation[]>) {
+  const initial: Record<string, Variation> = {};
+  for (const [label, options] of Object.entries(grouped)) {
+    const firstAvailable = options.find((opt) => (Number(opt.stock) || 0) > 0) ?? options[0];
+    if (firstAvailable) initial[label] = firstAvailable;
+  }
+  return initial;
+}
 
 function QuantityStepper({
   value,
@@ -53,7 +130,7 @@ function QuantityStepper({
         >
           <Minus size={15} aria-hidden="true" />
         </button>
-        <span className="min-w-10 text-center text-sm font-bold text-charcoal-900" aria-live="polite">
+        <span className="min-w-10 text-center text-sm font-bold tabular-nums text-charcoal-900" aria-live="polite">
           {value}
         </span>
         <button
@@ -70,47 +147,50 @@ function QuantityStepper({
   );
 }
 
-function sessionVenue(date: TutorialDate, fallback?: string | null) {
-  if (date.location?.trim()) return date.location;
-  const parts = [
-    date.venue_meeting_place,
-    date.venue_street,
-    date.venue_barangay,
-    date.venue_municipality,
-    date.venue_province,
-  ].filter((part): part is string => Boolean(part?.trim()));
-  return parts.join(', ') || fallback || 'Venue details will be shared by the artisan';
-}
-
-function formatSessionDate(value: string) {
-  const date = new Date(`${value}T12:00:00`);
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleDateString('en-PH', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
 export default function ProductDetailClient({
   product,
   loggedIn,
   view,
   artisanPhone,
+  buttonLabel,
 }: {
   product: Product;
   loggedIn: boolean;
   view: PurchaseView;
   artisanPhone?: string | null;
+  buttonLabel?: string;
 }) {
   const router = useRouter();
   const toast = useToast();
   const { setSelectedImage, setSelectedImageFit } = useProductVariationImage();
-  const [selectedVariants, setSelectedVariants] = useState<Record<string, { name: string; price: number; image_path?: string | null; image_fit?: 'cover' | 'contain' }>>({});
-  const [session, setSession] = useState<number | null>(null);
+
+  const variations = useMemo(() => product.variations_data ?? [], [product.variations_data]);
+  const grouped = useMemo(
+    () =>
+      variations.reduce<Record<string, Variation[]>>((groups, variation) => {
+        (groups[variation.typeLabel] ??= []).push(variation);
+        return groups;
+      }, {}),
+    [variations]
+  );
+  const hasVariations = Object.keys(grouped).length > 0;
+
+  const [selectedVariants, setSelectedVariants] = useState<Record<string, Variation>>(() =>
+    buildInitialVariants(grouped)
+  );
+
+  const tutorialDates = useMemo(() => product.tutorial_dates ?? [], [product.tutorial_dates]);
+  const firstOpenSessionIndex = useMemo(
+    () => tutorialDates.findIndex((d) => (d.available_slots ?? 1) > 0),
+    [tutorialDates]
+  );
+
+  const [session, setSession] = useState<number | null>(() =>
+    firstOpenSessionIndex >= 0 ? firstOpenSessionIndex : null
+  );
   const [qty, setQty] = useState(1);
   const [attendeeFor, setAttendeeFor] = useState<'self' | 'others'>('self');
-  const [attendeeNames, setAttendeeNames] = useState<string[]>([]);
-  const [attendeeDraft, setAttendeeDraft] = useState<string[]>([]);
-  const [attendeeNamesConfirmed, setAttendeeNamesConfirmed] = useState(false);
-  const [attendeeDialogOpen, setAttendeeDialogOpen] = useState(false);
+  const [attendeeName, setAttendeeName] = useState('');
   const [venueMap, setVenueMap] = useState<{
     name: string;
     lat: number | null;
@@ -119,37 +199,74 @@ export default function ProductDetailClient({
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const variations = product.variations_data ?? [];
-  const grouped = variations.reduce<Record<string, typeof variations>>((groups, variation) => {
-    (groups[variation.typeLabel] ??= []).push(variation);
-    return groups;
-  }, {});
-  const hasVariations = Object.keys(grouped).length > 0;
-  const tutorialDetails = product.tutorial_details;
-  const workshopPrice = Number(product.tutorial_price ?? 0);
-  const currentVariantPrice = view === 'product'
-    ? Object.values(selectedVariants).reduce((total, variant) => total + (variant.price || 0), 0)
-    : 0;
+  const selectedEntries = Object.values(selectedVariants);
+  const currentVariantPrice =
+    view === 'product'
+      ? Object.entries(grouped).reduce((total, [label, options]) => {
+          const selected = selectedVariants[label];
+          if (selected) return total + (Number(selected.price) || 0);
+          const lowestPrice = Math.min(...options.map((option) => Number(option.price) || 0));
+          return total + (Number.isFinite(lowestPrice) ? lowestPrice : 0);
+        }, 0)
+      : 0;
   const productPrice = Number(product.price) + currentVariantPrice;
-  const formattedVariant = view === 'product'
-    ? Object.entries(selectedVariants).map(([type, variant]) => `${type}: ${variant.name}`).join(' · ')
-    : '';
-  const maximumWorkshopCapacity = product.tutorial_capacity ?? 10;
-  const sessionCapacity = (index: number) => Math.min(
-    maximumWorkshopCapacity,
-    product.tutorial_dates?.[index]?.available_slots ?? maximumWorkshopCapacity
-  );
-  const selectedSessionCapacity = session === null ? 0 : sessionCapacity(session);
-  const selectedSessionIsFull = session !== null
-    && (product.tutorial_dates?.[session]?.available_slots ?? 1) <= 0;
-  const selectedTutorialDate = session === null ? undefined : product.tutorial_dates?.[session];
-  const tutorialLearnings = normalizeTutorialLearningOutcomes(product.tutorial_learnings);
+  const formattedVariant =
+    view === 'product'
+      ? Object.entries(selectedVariants)
+          .map(([type, variant]) => `${type}: ${variant.name}`)
+          .join(' · ')
+      : '';
+
+  const effectiveStock = useMemo(() => {
+    if (!hasVariations || selectedEntries.length === 0) {
+      return Math.max(0, Number(product.stock_quantity) || 0);
+    }
+    const variantMin = Math.min(...selectedEntries.map((v) => Math.max(0, Number(v.stock) || 0)));
+    return Math.min(Math.max(0, Number(product.stock_quantity) || 0), variantMin);
+  }, [hasVariations, product.stock_quantity, selectedEntries]);
+
+  const tutorialDetails = product.tutorial_details;
+  const selectedTutorialDate = session === null ? undefined : tutorialDates[session];
+  const selectedSessionIsFull =
+    session !== null && (tutorialDates[session]?.available_slots ?? 1) <= 0;
+  const validWorkshopPrices = tutorialDates
+    .map((date) => Number(date.price))
+    .filter((price) => Number.isFinite(price) && price >= 0);
+  const lowestWorkshopPrice = validWorkshopPrices.length ? Math.min(...validWorkshopPrices) : 0;
+  const workshopPrice = Number(selectedTutorialDate?.price ?? lowestWorkshopPrice);
+  const workshopIsFree = workshopPrice === 0;
+
+  const tutorialLearnings = parseListItems(normalizeTutorialLearningOutcomes(product.tutorial_learnings));
+  const participantReceives = parseListItems(tutorialDetails?.participants_receive);
   const workshopImage = product.tutorial_gallery?.find((image) => image.trim()) ?? product.image_path;
-  const workshopVenue = session !== null && product.tutorial_dates?.[session]
-    ? sessionVenue(product.tutorial_dates[session], product.tutorial_location)
-    : product.tutorial_location || 'Venue details will be shared by the artisan';
-  const selectedVenueLat = selectedTutorialDate?.lat ? Number(selectedTutorialDate.lat) : product.tutorial_lat;
-  const selectedVenueLng = selectedTutorialDate?.lng ? Number(selectedTutorialDate.lng) : product.tutorial_lng;
+  const workshopVenue =
+    session !== null && selectedTutorialDate
+      ? sessionVenue(selectedTutorialDate, product.tutorial_location)
+      : product.tutorial_location || 'Venue details will be shared by the artisan';
+  const selectedVenueLat = selectedTutorialDate?.lat
+    ? Number(selectedTutorialDate.lat)
+    : product.tutorial_lat;
+  const selectedVenueLng = selectedTutorialDate?.lng
+    ? Number(selectedTutorialDate.lng)
+    : product.tutorial_lng;
+
+  const bringItems = useMemo(() => {
+    const req = tutorialDetails?.materials_requirements?.trim() ?? '';
+    const extra = product.tutorial_things_to_bring?.trim() ?? '';
+    if (req && extra && req.toLowerCase() === extra.toLowerCase()) return [req];
+    return [req, extra].filter(Boolean);
+  }, [product.tutorial_things_to_bring, tutorialDetails?.materials_requirements]);
+
+  const feeInclusion = isMeaningfulNote(tutorialDetails?.fee_inclusion)
+    ? tutorialDetails?.fee_inclusion
+    : null;
+  const hasExtraWorkshopInfo =
+    tutorialLearnings.length > 0 ||
+    Boolean(tutorialDetails?.materials_provided) ||
+    bringItems.length > 0 ||
+    Boolean(feeInclusion) ||
+    Boolean(tutorialDetails?.attendance_instructions?.trim()) ||
+    Boolean(tutorialDetails?.additional_notes?.trim());
 
   useEffect(() => {
     if (!venueMap) return;
@@ -166,88 +283,42 @@ export default function ProductDetailClient({
     if (view !== 'workshop') return;
 
     const hash = window.location.hash;
-    if (!hash.startsWith('#session-')) {
-      setSession(null);
-      return;
-    }
+    if (!hash.startsWith('#session-')) return;
     const selectedIndex = Number.parseInt(hash.slice('#session-'.length), 10);
-    if (Number.isInteger(selectedIndex) && selectedIndex >= 0 && selectedIndex < (product.tutorial_dates?.length ?? 0)) {
+    if (
+      Number.isInteger(selectedIndex) &&
+      selectedIndex >= 0 &&
+      selectedIndex < tutorialDates.length
+    ) {
       setSession(selectedIndex);
     }
-  }, [product.tutorial_dates?.length, view]);
+  }, [tutorialDates.length, view]);
 
-  function toggleVariation(
-    typeLabel: string,
-    name: string,
-    price: number,
-    imagePath?: string | null,
-    imageFit?: 'cover' | 'contain'
-  ) {
-    const next = { ...selectedVariants };
-    if (next[typeLabel]?.name === name) delete next[typeLabel];
-    else next[typeLabel] = { name, price, image_path: imagePath, image_fit: imageFit };
+  function selectVariation(typeLabel: string, option: Variation) {
+    const next = { ...selectedVariants, [typeLabel]: option };
     setSelectedVariants(next);
-    const selectedImageVariant = next[typeLabel]?.image_path
-      ? next[typeLabel]
-      : Object.values(next).find((variant) => variant.image_path);
+    const nextEntries = Object.values(next);
+    const nextStock = Math.min(
+      Math.max(0, Number(product.stock_quantity) || 0),
+      ...nextEntries.map((v) => Math.max(0, Number(v.stock) || 0))
+    );
+    setQty((prev) => Math.max(1, Math.min(prev, Math.max(1, nextStock))));
+
+    const selectedImageVariant = option.image_path
+      ? option
+      : nextEntries.find((variant) => variant.image_path);
     setSelectedImage(selectedImageVariant?.image_path ?? null);
     setSelectedImageFit(selectedImageVariant?.image_fit ?? 'cover');
-  }
-
-  function openAttendeeDialog(names = attendeeNames) {
-    setAttendeeDraft(Array.from({ length: qty }, (_, index) => names[index] ?? ''));
-    setAttendeeDialogOpen(true);
+    setMsg('');
   }
 
   function handleQtyChange(nextQty: number) {
-    const maxQty = view === 'product'
-      ? Math.max(1, product.stock_quantity)
-      : Math.max(1, selectedSessionCapacity);
-    const validQty = Math.min(maxQty, Math.max(1, nextQty));
-    setQty(validQty);
-    setAttendeeNames((previous) => Array.from(
-      { length: validQty },
-      (_, index) => previous[index] ?? ''
-    ));
-
-    if (view === 'workshop' && attendeeFor === 'others') {
-      setAttendeeNamesConfirmed(false);
-      setAttendeeDraft((previous) => Array.from(
-        { length: validQty },
-        (_, index) => previous[index] ?? attendeeNames[index] ?? ''
-      ));
-      setAttendeeDialogOpen(true);
-    }
+    const maxQty = Math.max(1, effectiveStock);
+    setQty(Math.min(maxQty, Math.max(1, nextQty)));
   }
 
   function selectSession(index: number) {
     setSession(index);
-    const validQty = Math.min(qty, Math.max(1, sessionCapacity(index)));
-    setQty(validQty);
-    setAttendeeNames((previous) => previous.slice(0, validQty));
-    if (attendeeFor === 'others') setAttendeeNamesConfirmed(false);
-  }
-
-  function chooseAttendee(value: 'self' | 'others') {
-    setAttendeeFor(value);
-    if (value === 'self') {
-      setAttendeeNamesConfirmed(true);
-      setAttendeeDialogOpen(false);
-      return;
-    }
-    setAttendeeNamesConfirmed(false);
-    openAttendeeDialog();
-  }
-
-  function saveAttendeeNames() {
-    const names = attendeeDraft.slice(0, qty).map((name) => name.trim());
-    if (names.length !== qty || names.some((name) => !name)) {
-      setMsg(`Enter the full name for each of the ${qty} attendee${qty === 1 ? '' : 's'}.`);
-      return;
-    }
-    setAttendeeNames(names);
-    setAttendeeNamesConfirmed(true);
-    setAttendeeDialogOpen(false);
     setMsg('');
   }
 
@@ -256,25 +327,28 @@ export default function ProductDetailClient({
       router.push(`/auth/login?next=/customer/browse/${product.id}`);
       return;
     }
+
+    if (purchaseType === 'product' && hasVariations) {
+      const missingGroup = Object.keys(grouped).find((label) => !selectedVariants[label]);
+      if (missingGroup) {
+        setMsg(`Please choose a ${missingGroup.toLowerCase()} option first.`);
+        return;
+      }
+    }
+
     if (purchaseType === 'workshop' && session === null) {
       setMsg('Please choose a workshop session before continuing.');
       return;
     }
 
-    if (purchaseType === 'workshop' && attendeeFor === 'others') {
-      const names = attendeeNames.slice(0, qty);
-      if (!attendeeNamesConfirmed || names.length !== qty || names.some((name) => !name.trim())) {
-        setMsg('');
-        openAttendeeDialog(attendeeNames);
-        return;
-      }
+    const trimmedAttendee = attendeeName.trim();
+    if (purchaseType === 'workshop' && attendeeFor === 'others' && !trimmedAttendee) {
+      setMsg('Please enter the full name of the attendee.');
+      return;
     }
 
     setBusy(true);
     setMsg('');
-    const attendeeString = purchaseType === 'workshop' && attendeeFor === 'others'
-      ? attendeeNames.slice(0, qty).map((name) => name.trim()).join(', ')
-      : null;
 
     try {
       const response = await fetch('/api/cart', {
@@ -283,24 +357,29 @@ export default function ProductDetailClient({
         body: JSON.stringify({
           product_id: product.id,
           purchase_type: purchaseType,
-          quantity: qty,
+          quantity: purchaseType === 'workshop' ? 1 : qty,
           selected_variant: purchaseType === 'product' ? formattedVariant || null : null,
-          selected_session: purchaseType === 'workshop' && session !== null
-            ? product.tutorial_dates?.[session] ?? null
-            : null,
+          selected_session:
+            purchaseType === 'workshop' && session !== null
+              ? tutorialDates[session] ?? null
+              : null,
           attendee_for: purchaseType === 'workshop' ? attendeeFor : 'self',
-          attendee_name: attendeeString,
+          attendee_name:
+            purchaseType === 'workshop' && attendeeFor === 'others' ? trimmedAttendee : null,
         }),
       });
-      const data = await response.json() as { status?: string; message?: string };
+      const data = (await response.json()) as { status?: string; message?: string };
       if (!response.ok || data.status !== 'success') {
         throw new Error(data.message || 'Could not add this item to your basket.');
       }
 
       router.refresh();
-      const label = purchaseType === 'workshop'
-        ? 'Workshop added to your basket.'
-        : 'Craft added to your basket.';
+      const label =
+        purchaseType === 'workshop'
+          ? 'Workshop added to your basket.'
+          : qty > 1
+            ? `${qty} crafts added to your basket.`
+            : 'Craft added to your basket.';
       toast.success(label, { label: 'View basket', href: '/cart' });
     } catch (error: unknown) {
       setMsg(error instanceof Error ? error.message : 'Could not add this item to your basket.');
@@ -323,60 +402,109 @@ export default function ProductDetailClient({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ product_id: product.id }),
       });
-      const data = await response.json() as { status?: string; message?: string; conversation_id?: number };
+      const data = (await response.json()) as {
+        status?: string;
+        message?: string;
+        conversation_id?: number;
+      };
       if (!response.ok || data.status !== 'success' || !data.conversation_id) {
         throw new Error(data.message || 'Could not open a conversation with the artisan.');
       }
       router.push(`/customer/account/messages?c=${data.conversation_id}`);
     } catch (error: unknown) {
-      setMsg(error instanceof Error ? error.message : 'Could not open a conversation with the artisan.');
+      setMsg(
+        error instanceof Error ? error.message : 'Could not open a conversation with the artisan.'
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  function renderVariations() {
+  if (view === 'message') {
     return (
-      <div className="space-y-3">
-        {Object.entries(grouped).map(([label, options]) => (
-          <fieldset key={label}>
-            <legend className="mb-1.5 text-xs font-bold text-charcoal-800">{label}</legend>
-            <div className="flex flex-wrap gap-2">
-              {options.map((option) => {
-                const isSelected = selectedVariants[label]?.name === option.name;
-                return (
-                  <button
-                    key={option.name}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => toggleVariation(
-                      option.typeLabel,
-                      option.name,
-                      Number(option.price) || 0,
-                      option.image_path,
-                      option.image_fit
-                    )}
-                    className={`min-h-9 rounded-lg border px-3 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-600 ${
-                      isSelected
-                        ? 'border-crimson-700 bg-crimson-700 text-white'
-                        : 'border-abaca-300 bg-white text-charcoal-800 hover:border-ochre-500 hover:bg-ochre-50'
-                    }`}
-                  >
-                    {option.name}{Number(option.price) > 0 ? ` (+₱${Number(option.price).toFixed(2)})` : ''}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-        ))}
+      <div className="shrink-0">
+        <button
+          type="button"
+          onClick={() => void messageArtisan()}
+          disabled={busy}
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-abaca-200 bg-canvas px-3 py-1.5 text-xs font-semibold text-charcoal-800 transition hover:border-ochre-400 hover:bg-ochre-50 hover:text-crimson-700 disabled:opacity-50"
+        >
+          <MessageCircle size={14} className="text-crimson-700" aria-hidden="true" />
+          {busy ? 'Opening chat…' : buttonLabel || 'Message artisan'}
+        </button>
+        {msg && (
+          <p role="alert" className="mt-1 text-xs font-semibold text-crimson-700">
+            {msg}
+          </p>
+        )}
       </div>
     );
   }
 
   if (view === 'product') {
+    const outOfStock = effectiveStock <= 0;
+
     return (
-      <div className="mt-4 space-y-4">
-        {hasVariations ? renderVariations() : (
+      <div className="mt-3 space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-xl font-bold tabular-nums text-crimson-700">
+            {peso(productPrice)}
+          </p>
+          <span
+            className={`text-xs font-semibold ${
+              outOfStock ? 'text-crimson-700' : 'text-ochre-800'
+            }`}
+          >
+            {outOfStock
+              ? product.stock_quantity <= 0
+                ? 'Made to order / unavailable'
+                : 'Option out of stock'
+              : `${effectiveStock} available`}
+          </span>
+        </div>
+
+        {hasVariations ? (
+          <div className="space-y-3">
+            {Object.entries(grouped).map(([label, options]) => {
+              const currentSelected = selectedVariants[label];
+              return (
+                <fieldset key={label}>
+                  <legend className="mb-1.5 text-xs font-bold text-charcoal-800">
+                    {label}:{' '}
+                    {currentSelected && (
+                      <span className="font-semibold text-crimson-700">{currentSelected.name}</span>
+                    )}
+                  </legend>
+                  <div className="flex flex-wrap gap-2">
+                    {options.map((option) => {
+                      const isSelected = currentSelected?.name === option.name;
+                      const optionUnavailable = (Number(option.stock) || 0) <= 0;
+                      return (
+                        <button
+                          key={option.name}
+                          type="button"
+                          disabled={optionUnavailable}
+                          aria-pressed={isSelected}
+                          onClick={() => selectVariation(option.typeLabel, option)}
+                          className={`min-h-9 rounded-lg border px-3 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-600 ${
+                            optionUnavailable
+                              ? 'cursor-not-allowed border-abaca-200 bg-canvas text-charcoal-400 line-through'
+                              : isSelected
+                                ? 'border-crimson-700 bg-crimson-700 text-white'
+                                : 'border-abaca-300 bg-white text-charcoal-800 hover:border-ochre-500 hover:bg-ochre-50'
+                          }`}
+                        >
+                          {option.name}
+                          {Number(option.price) > 0 ? ` (+${peso(Number(option.price))})` : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              );
+            })}
+          </div>
+        ) : (
           <p className="text-xs leading-5 text-charcoal-600">
             Each piece is handcrafted by the artisan. Choose a quantity to add it to your basket.
           </p>
@@ -384,26 +512,38 @@ export default function ProductDetailClient({
 
         <QuantityStepper
           value={qty}
-          max={Math.max(1, product.stock_quantity)}
+          max={Math.max(1, effectiveStock)}
           label="Quantity"
           onChange={handleQtyChange}
-          disabled={product.stock_quantity <= 0}
+          disabled={outOfStock}
         />
 
         <button
           type="button"
           onClick={() => void addToCart('product')}
-          disabled={busy || product.stock_quantity <= 0}
+          disabled={busy || outOfStock}
           className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-crimson-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-crimson-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-700"
         >
           <PackageCheck size={17} aria-hidden="true" />
-          {busy ? 'Adding…' : `Add craft to basket · ₱${(productPrice * qty).toFixed(2)}`}
+          {busy
+            ? 'Adding…'
+            : outOfStock
+              ? 'Out of stock'
+              : `Add craft to basket · ${peso(productPrice * qty)}`}
         </button>
+
+        {!loggedIn && (
+          <p className="text-xs leading-5 text-charcoal-500">
+            You’ll be asked to log in when adding items to your basket.
+          </p>
+        )}
 
         {msg && <p role="alert" className="text-sm font-semibold text-crimson-800">{msg}</p>}
       </div>
     );
   }
+
+  const formattedDuration = formatDuration(tutorialDetails?.duration_minutes);
 
   return (
     <section
@@ -414,15 +554,13 @@ export default function ProductDetailClient({
         <div className="grid gap-3 sm:grid-cols-[minmax(96px,0.7fr)_minmax(0,1.3fr)]">
           <div className="relative min-h-28 overflow-hidden rounded-xl border border-abaca-200 bg-ochre-50 sm:min-h-32">
             {workshopImage ? (
-              <>
-                <Image
-                  src={workshopImage}
-                  alt={`${product.tutorial_title || product.name} workshop`}
-                  fill
-                  sizes="(max-width: 640px) 100vw, 150px"
-                  className="object-cover"
-                />
-              </>
+              <Image
+                src={workshopImage}
+                alt={`${product.tutorial_title || product.name} workshop`}
+                fill
+                sizes="(max-width: 640px) 100vw, 150px"
+                className="object-cover"
+              />
             ) : (
               <div className="flex h-full min-h-28 items-center justify-center text-ochre-800 sm:min-h-32">
                 <Sparkles size={28} aria-hidden="true" />
@@ -433,71 +571,76 @@ export default function ProductDetailClient({
           <div className="flex min-w-0 flex-col justify-center">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-crimson-700">
+                <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-crimson-700 lg:hidden">
                   <Sparkles size={14} aria-hidden="true" />
                   Workshop available
                 </p>
-                <h2 className="mt-1 font-serif text-lg font-bold leading-tight text-charcoal-900">
+                <h2 className="mt-1 font-serif text-lg font-bold leading-tight text-charcoal-900 lg:mt-0">
                   {product.tutorial_title || 'Cultural workshop'}
                 </h2>
               </div>
               <div className="shrink-0 rounded-xl bg-ochre-50 px-2.5 py-1.5 text-right">
                 <p className="text-[10px] font-semibold text-charcoal-600">Per attendee</p>
-                <p className="text-lg font-bold text-crimson-700">
-                  {product.tutorial_fee_type === 'free' ? 'Free' : `₱${workshopPrice.toFixed(2)}`}
+                <p className="text-lg font-bold tabular-nums text-crimson-700">
+                  {workshopIsFree ? 'Free' : peso(workshopPrice)}
                 </p>
               </div>
             </div>
 
             <p className="mt-2 text-[11px] font-semibold text-ochre-900">
               {session === null
-                ? 'Choose a session to see available seats'
+                ? 'Choose a session below to book'
                 : selectedSessionIsFull
-                ? 'This session is fully booked'
-                : `${selectedTutorialDate?.available_slots ?? product.tutorial_capacity ?? 'Limited'} seats available`}
+                  ? 'This session is fully booked'
+                  : selectedTutorialDate?.available_slots != null
+                    ? `${selectedTutorialDate.available_slots} seat${selectedTutorialDate.available_slots === 1 ? '' : 's'} left`
+                    : 'Seats available'}
             </p>
           </div>
         </div>
 
         <p className="text-sm leading-5 text-charcoal-600">
-          {product.tutorial_description || 'Join the artisan for a hands-on introduction to this living craft tradition.'}
+          {product.tutorial_description ||
+            'Join the artisan for a hands-on introduction to this living craft tradition.'}
         </p>
 
-        {tutorialDetails?.participants_receive && (
-          <p className="rounded-xl border border-ochre-200 bg-ochre-50/70 px-3 py-2.5 text-xs leading-5 text-charcoal-700">
-            <strong className="text-charcoal-900">You’ll take home:</strong>{' '}
-            {tutorialDetails.participants_receive}
-          </p>
+        {participantReceives.length > 0 && (
+          <div className="rounded-xl border border-ochre-200 bg-ochre-50/70 px-3 py-2.5">
+            <p className="text-xs font-bold text-charcoal-900">Included in your workshop:</p>
+            <ul className="mt-1.5 space-y-1">
+              {participantReceives.map((item, index) => (
+                <li key={`${item}-${index}`} className="flex items-start gap-1.5 text-xs leading-4 text-charcoal-700">
+                  <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-ochre-700" aria-hidden="true" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
-        {(tutorialDetails || tutorialLearnings.length > 0) && (
+        {tutorialDetails && (
           <div className="flex flex-wrap gap-2">
-            {tutorialDetails?.duration_minutes ? (
+            {formattedDuration && (
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-canvas px-2.5 py-1.5 text-xs font-semibold text-charcoal-700">
                 <Clock3 size={14} className="text-ochre-700" aria-hidden="true" />
-                {tutorialDetails.duration_minutes} min
-              </span>
-            ) : null}
-            {tutorialDetails?.skill_level && (
-              <span className="rounded-lg bg-canvas px-2.5 py-1.5 text-xs font-semibold text-charcoal-700">
-                {tutorialDetails.skill_level}
+                {formattedDuration}
               </span>
             )}
-            {tutorialDetails?.languages?.length ? (
+            {tutorialDetails.skill_level && (
+              <span className="rounded-lg bg-canvas px-2.5 py-1.5 text-xs font-semibold text-charcoal-700">
+                {tutorialDetails.skill_level} level
+              </span>
+            )}
+            {tutorialDetails.languages?.length ? (
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-canvas px-2.5 py-1.5 text-xs font-semibold text-charcoal-700">
                 <Languages size={14} className="text-ochre-700" aria-hidden="true" />
                 {tutorialDetails.languages.join(', ')}
               </span>
             ) : null}
-            {tutorialDetails?.category && (
-              <span className="rounded-lg bg-canvas px-2.5 py-1.5 text-xs font-semibold text-charcoal-700">
-                {tutorialDetails.category}
-              </span>
-            )}
-            {tutorialDetails?.materials_provided && (
+            {tutorialDetails.materials_provided && (
               <span className="rounded-lg bg-canvas px-2.5 py-1.5 text-xs font-semibold text-charcoal-700">
                 {tutorialDetails.materials_provided === 'all'
-                  ? 'Materials provided'
+                  ? 'All materials provided'
                   : tutorialDetails.materials_provided === 'some'
                     ? 'Some materials provided'
                     : 'Bring your own materials'}
@@ -506,49 +649,31 @@ export default function ProductDetailClient({
           </div>
         )}
 
+        {/* Session Schedule */}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="text-sm font-bold text-charcoal-900">Session schedule</h3>
-            {product.tutorial_capacity && (
-              <span className="text-right text-xs text-charcoal-500">
-                Up to {product.tutorial_capacity} attendees
+            <h3 className="text-sm font-bold text-charcoal-900">1. Choose a session</h3>
+            {tutorialDates.length > 1 && (
+              <span className="text-xs font-semibold text-ochre-800">
+                {tutorialDates.length} dates
               </span>
             )}
           </div>
-          {product.tutorial_dates?.length ? product.tutorial_dates.length > 1 ? (
-            <details className="rounded-xl border border-abaca-200 bg-white">
-              <summary className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-xs text-charcoal-800">
-                <span className="min-w-0">
-                  <span className="block font-bold">
-                    {selectedTutorialDate
-                      ? `Selected: ${formatSessionDate(selectedTutorialDate.date)} · ${selectedTutorialDate.time_start}–${selectedTutorialDate.time_end}`
-                      : 'Choose a session'}
-                  </span>
-                  {selectedTutorialDate && (
-                    <span className="mt-0.5 block truncate text-charcoal-500">{workshopVenue}</span>
-                  )}
-                  {selectedTutorialDate?.registration_deadline && (
-                    <span className="mt-0.5 block text-charcoal-500">
-                      Book by {formatSessionDate(selectedTutorialDate.registration_deadline)}
-                    </span>
-                  )}
-                </span>
-                <span className="shrink-0 font-semibold text-crimson-700">
-                  Change · {product.tutorial_dates.length}
-                </span>
-              </summary>
-              <div className="max-h-56 space-y-2 overflow-y-auto border-t border-abaca-100 p-2.5">
-              {product.tutorial_dates.map((date, index) => {
+
+          {tutorialDates.length > 0 ? (
+            <div className={`space-y-2 ${tutorialDates.length > 2 ? 'max-h-60 overflow-y-auto pr-1' : ''}`}>
+              {tutorialDates.map((date, index) => {
                 const isSelected = session === index;
-                const isFull = (date.available_slots ?? 1) <= 0;
+                const slots = date.available_slots;
+                const isFull = (slots ?? 1) <= 0;
                 return (
                   <label
                     key={`${date.date}-${date.time_start}-${index}`}
-                    className={`block cursor-pointer rounded-lg border p-2.5 transition ${
+                    className={`block cursor-pointer rounded-xl border p-3 transition ${
                       isSelected
-                        ? 'border-ochre-500 bg-ochre-50/60 ring-1 ring-ochre-500/30'
+                        ? 'border-crimson-600 bg-ochre-50/50 ring-1 ring-crimson-500/20'
                         : 'border-abaca-200 bg-white hover:border-ochre-400'
-                    } ${isFull ? 'opacity-60' : ''}`}
+                    } ${isFull ? 'cursor-not-allowed opacity-60' : ''}`}
                   >
                     <span className="flex items-start gap-2.5">
                       <input
@@ -560,74 +685,59 @@ export default function ProductDetailClient({
                         className="mt-1 accent-crimson-700"
                       />
                       <span className="min-w-0 flex-1">
-                        <time dateTime={date.date} className="block text-sm font-bold text-charcoal-900">
-                          {formatSessionDate(date.date)}
-                        </time>
+                        <span className="flex flex-wrap items-center justify-between gap-1.5">
+                          <time dateTime={date.date} className="text-sm font-bold text-charcoal-900">
+                            {formatSessionDate(date.date)}
+                          </time>
+                          <span className="text-[11px] font-bold text-ochre-900">
+                            {isFull
+                              ? 'Fully booked'
+                              : slots != null
+                                ? `${slots} seat${slots === 1 ? '' : 's'} left`
+                                : 'Open'}
+                          </span>
+                        </span>
                         <span className="mt-0.5 flex items-center gap-1.5 text-xs text-charcoal-600">
                           <Clock3 size={13} aria-hidden="true" />
-                          {date.time_start} – {date.time_end}
+                          {formatTime12h(date.time_start)} – {formatTime12h(date.time_end)}
                         </span>
                         <span className="mt-1 flex items-start gap-1.5 text-xs leading-5 text-charcoal-600">
-                          <MapPin size={13} className="mt-1 shrink-0" aria-hidden="true" />
+                          <MapPin size={13} className="mt-1 shrink-0 text-crimson-700" aria-hidden="true" />
                           <span>{sessionVenue(date, product.tutorial_location)}</span>
                         </span>
-                        <span className="mt-1 block text-xs font-semibold text-ochre-900">
-                          {isFull
-                            ? 'Fully booked'
-                            : `${date.available_slots ?? product.tutorial_capacity ?? 'Limited'} seats available`}
-                          {date.registration_deadline && ` · Book by ${date.registration_deadline}`}
-                        </span>
+                        {date.registration_deadline && (
+                          <span className="mt-1 block text-[11px] text-charcoal-500">
+                            Book by {formatSessionDate(date.registration_deadline)}
+                          </span>
+                        )}
                       </span>
-                      {isSelected && <CheckCircle2 size={17} className="shrink-0 text-crimson-700" aria-label="Selected" />}
                     </span>
                   </label>
                 );
               })}
-              </div>
-            </details>
+            </div>
           ) : (
-            <p className="rounded-xl border border-abaca-200 bg-canvas px-3 py-2.5 text-xs text-charcoal-600">
-              {session === null && (
-                <button
-                  type="button"
-                  onClick={() => selectSession(0)}
-                  className="w-full text-left"
-                >
-                  <span className="block font-bold text-charcoal-900">
-                    Choose this session
-                  </span>
-                  {selectedTutorialDate === undefined && product.tutorial_dates?.[0] && (
-                    <span className="mt-0.5 block">
-                      {formatSessionDate(product.tutorial_dates[0].date)} · {product.tutorial_dates[0].time_start}–{product.tutorial_dates[0].time_end}
-                    </span>
-                  )}
-                </button>
-              )}
-              {selectedTutorialDate && (
-                <span className="block">
-                  <span className="block font-bold text-charcoal-900">
-                    {formatSessionDate(selectedTutorialDate.date)} · {selectedTutorialDate.time_start}–{selectedTutorialDate.time_end}
-                  </span>
-                  <span className="mt-0.5 flex items-start gap-1.5">
-                    <MapPin size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
-                    <span>{workshopVenue}</span>
-                  </span>
-                </span>
-              )}
-            </p>
-          ) : (
-            <p className="rounded-xl border border-abaca-200 bg-canvas p-3 text-sm leading-5 text-charcoal-600">
+            <p className="rounded-xl border border-abaca-200 bg-canvas p-3 text-xs leading-5 text-charcoal-600">
               No public session dates are scheduled yet. Message the artisan to arrange a time.
             </p>
           )}
-          {selectedTutorialDate && (
+
+          {(selectedTutorialDate || product.tutorial_location) && (
             <button
               type="button"
-              onClick={() => setVenueMap({
-                name: workshopVenue,
-                lat: typeof selectedVenueLat === 'number' && Number.isFinite(selectedVenueLat) ? selectedVenueLat : null,
-                lng: typeof selectedVenueLng === 'number' && Number.isFinite(selectedVenueLng) ? selectedVenueLng : null,
-              })}
+              onClick={() =>
+                setVenueMap({
+                  name: workshopVenue,
+                  lat:
+                    typeof selectedVenueLat === 'number' && Number.isFinite(selectedVenueLat)
+                      ? selectedVenueLat
+                      : null,
+                  lng:
+                    typeof selectedVenueLng === 'number' && Number.isFinite(selectedVenueLng)
+                      ? selectedVenueLng
+                      : null,
+                })
+              }
               className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-abaca-200 bg-white px-3 py-2.5 text-left text-xs text-charcoal-700 transition hover:border-ochre-400 hover:bg-ochre-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ochre-700"
             >
               <MapPin size={16} className="shrink-0 text-crimson-700" aria-hidden="true" />
@@ -640,94 +750,85 @@ export default function ProductDetailClient({
           )}
         </div>
 
-        {(tutorialDetails || tutorialLearnings.length > 0 || product.tutorial_things_to_bring) && (
+        {/* Clean Accordion for Learnings & Preparation */}
+        {hasExtraWorkshopInfo && (
           <details className="rounded-xl border border-abaca-200 bg-white">
             <summary className="cursor-pointer px-3 py-2.5 text-sm font-bold text-charcoal-800">
-              What’s included and what you’ll learn
+              What you’ll learn & prepare
             </summary>
-            <div className="space-y-2 border-t border-abaca-100 px-3 py-3 text-xs leading-5 text-charcoal-700">
-              {tutorialLearnings.length > 0 ? (
+            <div className="space-y-2.5 border-t border-abaca-100 px-3 py-3 text-xs leading-5 text-charcoal-700">
+              {tutorialLearnings.length > 0 && (
                 <div>
-                  <p className="font-bold">You’ll learn</p>
-                  <ul className="ml-4 list-disc">
+                  <p className="font-bold text-charcoal-900">You’ll learn</p>
+                  <ul className="ml-4 mt-1 list-disc space-y-0.5">
                     {tutorialLearnings.map((learning, index) => (
                       <li key={`${learning}-${index}`}>{learning}</li>
                     ))}
                   </ul>
                 </div>
-              ) : null}
-              {tutorialDetails?.materials_provided && (
+              )}
+              {bringItems.length > 0 && (
                 <p>
-                  <strong>Materials:</strong>{' '}
-                  {tutorialDetails.materials_provided === 'all'
-                    ? 'All materials provided'
-                    : tutorialDetails.materials_provided === 'some'
-                      ? 'Some materials provided'
-                      : 'Bring your own materials'}
+                  <strong className="text-charcoal-900">Bring:</strong> {bringItems.join(' · ')}
                 </p>
               )}
-              {tutorialDetails?.materials_requirements && (
-                <p><strong>Bring:</strong> {tutorialDetails.materials_requirements}</p>
+              {feeInclusion && (
+                <p>
+                  <strong className="text-charcoal-900">Fee includes:</strong> {feeInclusion}
+                </p>
               )}
-              {tutorialDetails?.participants_receive && (
-                <p><strong>You’ll receive:</strong> {tutorialDetails.participants_receive}</p>
+              {tutorialDetails?.attendance_instructions?.trim() && (
+                <p>
+                  <strong className="text-charcoal-900">Before attending:</strong>{' '}
+                  {tutorialDetails.attendance_instructions}
+                </p>
               )}
-              {tutorialDetails?.fee_inclusion && (
-                <p><strong>Fee includes:</strong> {tutorialDetails.fee_inclusion}</p>
+              {tutorialDetails?.additional_notes?.trim() && (
+                <p>{tutorialDetails.additional_notes}</p>
               )}
-              {product.tutorial_things_to_bring && (
-                <p><strong>Things to bring:</strong> {product.tutorial_things_to_bring}</p>
-              )}
-              {tutorialDetails?.attendance_instructions && (
-                <p><strong>Before attending:</strong> {tutorialDetails.attendance_instructions}</p>
-              )}
-              {tutorialDetails?.cancellation_policy && (
-                <p><strong>Cancellation:</strong> {tutorialDetails.cancellation_policy}</p>
-              )}
-              {tutorialDetails?.refund_policy && (
-                <p><strong>Refunds:</strong> {tutorialDetails.refund_policy}</p>
-              )}
-              {tutorialDetails?.additional_notes && <p>{tutorialDetails.additional_notes}</p>}
             </div>
           </details>
         )}
 
+        {/* Attendee Selection */}
         <div className="space-y-2.5">
-          <QuantityStepper
-            value={qty}
-            max={Math.max(1, selectedSessionCapacity)}
-            label="Attendee quantity"
-            onChange={handleQtyChange}
-            disabled={session === null || selectedSessionIsFull}
-          />
-
           <fieldset>
-            <legend className="mb-2 text-sm font-bold text-charcoal-900">Who is this booking for?</legend>
+            <legend className="mb-2 text-sm font-bold text-charcoal-900">2. Who is this booking for?</legend>
             <div className="grid grid-cols-2 gap-2">
-              <label className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border px-2 text-xs font-semibold transition ${
-                attendeeFor === 'self'
-                  ? 'border-crimson-600 bg-crimson-50 text-crimson-900'
-                  : 'border-abaca-300 bg-white text-charcoal-700 hover:bg-canvas'
-              }`}>
+              <label
+                className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border px-2 text-xs font-semibold transition ${
+                  attendeeFor === 'self'
+                    ? 'border-crimson-600 bg-crimson-50 text-crimson-900'
+                    : 'border-abaca-300 bg-white text-charcoal-700 hover:bg-canvas'
+                }`}
+              >
                 <input
                   type="radio"
                   name={`attendee-for-${product.id}`}
                   checked={attendeeFor === 'self'}
-                  onChange={() => chooseAttendee('self')}
+                  onChange={() => {
+                    setAttendeeFor('self');
+                    setMsg('');
+                  }}
                   className="accent-crimson-700"
                 />
                 For myself
               </label>
-              <label className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border px-2 text-xs font-semibold transition ${
-                attendeeFor === 'others'
-                  ? 'border-crimson-600 bg-crimson-50 text-crimson-900'
-                  : 'border-abaca-300 bg-white text-charcoal-700 hover:bg-canvas'
-              }`}>
+              <label
+                className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border px-2 text-xs font-semibold transition ${
+                  attendeeFor === 'others'
+                    ? 'border-crimson-600 bg-crimson-50 text-crimson-900'
+                    : 'border-abaca-300 bg-white text-charcoal-700 hover:bg-canvas'
+                }`}
+              >
                 <input
                   type="radio"
                   name={`attendee-for-${product.id}`}
                   checked={attendeeFor === 'others'}
-                  onChange={() => chooseAttendee('others')}
+                  onChange={() => {
+                    setAttendeeFor('others');
+                    setMsg('');
+                  }}
                   className="accent-crimson-700"
                 />
                 Someone else
@@ -736,19 +837,44 @@ export default function ProductDetailClient({
           </fieldset>
 
           {attendeeFor === 'others' && (
-            <button
-              type="button"
-              onClick={() => openAttendeeDialog()}
-              className="w-full rounded-lg border border-dashed border-ochre-500 bg-ochre-50/60 px-3 py-2 text-left text-xs font-semibold text-ochre-900 transition hover:bg-ochre-50"
-            >
-              {attendeeNamesConfirmed
-                ? `Attendees: ${attendeeNames.slice(0, qty).join(', ')} · Edit`
-                : 'Add attendee names'}
-            </button>
+            <div className="rounded-xl border border-ochre-200 bg-ochre-50/50 p-3">
+              <label
+                htmlFor={`attendee-name-${product.id}`}
+                className="block text-xs font-bold text-charcoal-900"
+              >
+                Attendee full name
+              </label>
+              <input
+                id={`attendee-name-${product.id}`}
+                type="text"
+                autoComplete="name"
+                maxLength={100}
+                value={attendeeName}
+                onChange={(event) => {
+                  setAttendeeName(event.target.value);
+                  setMsg('');
+                }}
+                placeholder="Enter full name for the workshop pass"
+                className="input mt-1.5 min-h-10 text-xs"
+              />
+            </div>
           )}
         </div>
 
-        {msg && <p role="alert" className="rounded-lg bg-crimson-50 px-3 py-2 text-sm font-semibold text-crimson-800">{msg}</p>}
+        {msg && (
+          <p role="alert" className="rounded-lg bg-crimson-50 px-3 py-2 text-sm font-semibold text-crimson-800">
+            {msg}
+          </p>
+        )}
+
+        <div className="flex items-start gap-2 rounded-xl border border-crimson-200 bg-crimson-50/70 px-3 py-2.5 text-xs leading-5 text-crimson-900">
+          <AlertCircle size={15} className="mt-0.5 shrink-0 text-crimson-700" aria-hidden="true" />
+          <p>
+            <strong className="font-bold">Booking policy:</strong> Once paid, there is{' '}
+            <strong className="font-bold">no refund</strong> and{' '}
+            <strong className="font-bold">no cancellation</strong> of bookings.
+          </p>
+        </div>
 
         <button
           type="button"
@@ -759,9 +885,13 @@ export default function ProductDetailClient({
           <CalendarDays size={17} aria-hidden="true" />
           {busy
             ? 'Adding…'
-            : product.tutorial_fee_type === 'free'
-              ? `Reserve ${qty} free seat${qty === 1 ? '' : 's'}`
-              : `Add workshop to basket · ₱${(workshopPrice * qty).toFixed(2)}`}
+            : session === null
+              ? 'Select a session to book'
+              : selectedSessionIsFull
+                ? 'Selected session is full'
+                : workshopIsFree
+                  ? 'Reserve 1 free seat'
+                  : `Add workshop to basket · ${peso(workshopPrice)}`}
         </button>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-abaca-100 pt-3">
@@ -804,7 +934,7 @@ export default function ProductDetailClient({
           >
             <div className="-mx-4 -mt-4 sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-abaca-100 bg-white px-4 pb-3 pt-4 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6">
               <div className="min-w-0">
-                <h2 id="workshop-venue-map-title" className="font-serif text-xl font-bold text-brand-900">
+                <h2 id="workshop-venue-map-title" className="font-serif text-xl font-bold text-charcoal-900">
                   Workshop venue
                 </h2>
                 <p className="mt-1 text-sm leading-5 text-charcoal-600">{venueMap.name}</p>
@@ -842,102 +972,6 @@ export default function ProductDetailClient({
                 </a>
               </div>
             )}
-          </section>
-        </div>
-      )}
-
-      {attendeeDialogOpen && (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-charcoal-950/60 p-4"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setAttendeeDialogOpen(false);
-              if (!attendeeNamesConfirmed) setAttendeeFor('self');
-            }
-          }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={`attendee-dialog-title-${product.id}`}
-            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-abaca-200 bg-white p-5 shadow-2xl sm:p-6"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-ochre-800">
-                  <UsersRound size={15} aria-hidden="true" />
-                  Workshop attendees
-                </p>
-                <h2 id={`attendee-dialog-title-${product.id}`} className="mt-1 font-serif text-xl font-bold text-charcoal-900">
-                  Who should we book?
-                </h2>
-                <p className="mt-1 text-sm leading-5 text-charcoal-600">
-                  Enter the full name for each of the {qty} attendee{qty === 1 ? '' : 's'}.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setAttendeeDialogOpen(false);
-                  if (!attendeeNamesConfirmed) setAttendeeFor('self');
-                }}
-                aria-label="Close attendee details"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-charcoal-600 transition hover:bg-canvas"
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="mt-5 space-y-3">
-              {Array.from({ length: qty }, (_, index) => (
-                <div key={index}>
-                  <label
-                    htmlFor={`attendee-name-${product.id}-${index}`}
-                    className="mb-1.5 block text-sm font-semibold text-charcoal-800"
-                  >
-                    {qty > 1 ? `Attendee ${index + 1} full name` : 'Attendee full name'}
-                  </label>
-                  <input
-                    id={`attendee-name-${product.id}-${index}`}
-                    type="text"
-                    autoComplete="name"
-                    maxLength={100}
-                    value={attendeeDraft[index] ?? ''}
-                    onChange={(event) => {
-                      const { value } = event.target;
-                      setAttendeeDraft((previous) => {
-                        const next = [...previous];
-                        next[index] = value;
-                        return next;
-                      });
-                      setMsg('');
-                    }}
-                    placeholder="Enter full name"
-                    className="input min-h-11"
-                  />
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  setAttendeeDialogOpen(false);
-                  if (!attendeeNamesConfirmed) setAttendeeFor('self');
-                }}
-                className="min-h-11 rounded-xl border border-abaca-300 px-4 text-sm font-semibold text-charcoal-700 transition hover:bg-canvas"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={saveAttendeeNames}
-                className="min-h-11 rounded-xl bg-crimson-700 px-4 text-sm font-bold text-white transition hover:bg-crimson-800"
-              >
-                Save attendee names
-              </button>
-            </div>
           </section>
         </div>
       )}

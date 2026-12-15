@@ -34,6 +34,7 @@ export interface CartRow {
     time_start?: string;
     time_end?: string;
     location?: string;
+    price?: number;
   } | null;
   image_path?: string | null;
   attendee_name?: string | null;
@@ -55,8 +56,6 @@ type CartApiItem = {
   product?: {
     name?: string | null;
     price?: number | string | null;
-    tutorial_price?: number | string | null;
-    tutorial_fee_type?: string | null;
     image_path?: string | null;
     variations_data?: Array<{
       typeLabel: string;
@@ -97,10 +96,7 @@ export default function CartClient({ initialItems }: { initialItems: CartRow[] }
           const mapped: CartRow[] = data.cart.map((i: CartApiItem) => {
             let itemPrice = Number(i.product?.price ?? 0);
             if (i.purchase_type === 'workshop') {
-              itemPrice =
-                i.product?.tutorial_fee_type === 'free'
-                  ? 0
-                  : Number(i.product?.tutorial_price ?? i.product?.price ?? 0);
+              itemPrice = Number(i.selected_session?.price ?? 0);
             } else if (i.selected_variant && i.product?.variations_data) {
               const v = i.product.variations_data.find(
                 (x) => `${x.typeLabel}: ${x.name}` === i.selected_variant

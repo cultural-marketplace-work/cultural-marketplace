@@ -490,12 +490,9 @@ function mapProduct(r: Record<string, unknown>): Product {
     has_tutorial: Boolean(r.has_tutorial), tutorial_title: (r.tutorial_title as string) ?? null,
     tutorial_description: (r.tutorial_description as string) ?? null,
     tutorial_dates: parseJsonish<Product['tutorial_dates']>(r.tutorial_dates),
-    tutorial_price: r.tutorial_price == null ? null : num(r.tutorial_price),
-    tutorial_capacity: r.tutorial_capacity == null ? null : num(r.tutorial_capacity),
     tutorial_location: (r.tutorial_location as string) ?? null,
     tutorial_lat: r.tutorial_lat == null ? null : num(r.tutorial_lat),
     tutorial_lng: r.tutorial_lng == null ? null : num(r.tutorial_lng),
-    tutorial_fee_type: (r.tutorial_fee_type as Product['tutorial_fee_type']) ?? null,
     tutorial_learnings: r.tutorial_learnings == null ? null : normalizeTutorialLearningOutcomes(r.tutorial_learnings),
     tutorial_things_to_bring: (r.tutorial_things_to_bring as string | null) ?? null,
     tutorial_gallery: parseJsonish<string[]>(r.tutorial_gallery),
@@ -2225,11 +2222,10 @@ export async function createProduct(artisanId: number, p: Partial<Product>): Pro
   invalidate('products:active:default');
   invalidate('admin:stats');
   if (usingPostgres) {
-    const rows = await sql`insert into products (artisan_id, name, description, price, stock_quantity, category, materials_used, has_tutorial, tutorial_title, tutorial_description, tutorial_price, tutorial_capacity, tutorial_location, tutorial_lat, tutorial_lng, tutorial_dates, tutorial_fee_type, has_variations, variations_data)
+    const rows = await sql`insert into products (artisan_id, name, description, price, stock_quantity, category, materials_used, has_tutorial, tutorial_title, tutorial_description, tutorial_location, tutorial_lat, tutorial_lng, tutorial_dates, has_variations, variations_data)
       values (${artisanId}, ${p.name!}, ${p.description ?? null}, ${p.price ?? 0}, ${p.stock_quantity ?? 0}, ${p.category ?? null}, ${p.materials_used ?? null},
-              ${p.has_tutorial ?? false}, ${p.tutorial_title ?? null}, ${p.tutorial_description ?? null}, ${p.tutorial_price ?? null},
-              ${p.tutorial_capacity ?? null}, ${p.tutorial_location ?? null}, ${p.tutorial_lat ?? null}, ${p.tutorial_lng ?? null},
-              ${(p.tutorial_dates ? JSON.stringify(p.tutorial_dates) : null) as unknown as string | null}, ${p.tutorial_fee_type ?? null},
+              ${p.has_tutorial ?? false}, ${p.tutorial_title ?? null}, ${p.tutorial_description ?? null}, ${p.tutorial_location ?? null}, ${p.tutorial_lat ?? null}, ${p.tutorial_lng ?? null},
+              ${(p.tutorial_dates ? JSON.stringify(p.tutorial_dates) : null) as unknown as string | null},
               ${p.has_variations ?? false}, ${(p.variations_data ? JSON.stringify(p.variations_data) : null) as unknown as string | null})
       returning id`;
     return num(rows[0].id);
@@ -2240,10 +2236,8 @@ export async function createProduct(artisanId: number, p: Partial<Product>): Pro
     stock_quantity: p.stock_quantity ?? 0, category: p.category ?? null, image_path: null, product_gallery: null,
     video_path: null, status: 'active', nfc_tag_id: null, nfc_tag_status: null, has_tutorial: p.has_tutorial ?? false,
     tutorial_title: p.tutorial_title ?? null, tutorial_description: p.tutorial_description ?? null,
-    tutorial_dates: (p.tutorial_dates as Product['tutorial_dates']) ?? null, tutorial_price: p.tutorial_price ?? null,
-    tutorial_capacity: p.tutorial_capacity ?? null, tutorial_location: p.tutorial_location ?? null,
+    tutorial_dates: (p.tutorial_dates as Product['tutorial_dates']) ?? null, tutorial_location: p.tutorial_location ?? null,
     tutorial_lat: p.tutorial_lat ?? null, tutorial_lng: p.tutorial_lng ?? null,
-    tutorial_fee_type: p.tutorial_fee_type ?? null,
     tutorial_learnings: null, tutorial_status: null, materials_used: p.materials_used ?? null, has_variations: p.has_variations ?? false,
     variation_pricing: p.variation_pricing ?? false, variations_data: (p.variations_data as Product['variations_data']) ?? null,
     created_at: new Date().toISOString(),
@@ -2266,13 +2260,10 @@ export async function updateProduct(artisanId: number, id: number, p: Partial<Pr
         has_tutorial = coalesce(${p.has_tutorial ?? null}, has_tutorial),
         tutorial_title = coalesce(${p.tutorial_title ?? null}, tutorial_title),
         tutorial_description = coalesce(${p.tutorial_description ?? null}, tutorial_description),
-        tutorial_price = coalesce(${p.tutorial_price ?? null}, tutorial_price),
-        tutorial_capacity = coalesce(${p.tutorial_capacity ?? null}, tutorial_capacity),
         tutorial_location = coalesce(${p.tutorial_location ?? null}, tutorial_location),
         tutorial_lat = coalesce(${p.tutorial_lat ?? null}, tutorial_lat),
         tutorial_lng = coalesce(${p.tutorial_lng ?? null}, tutorial_lng),
         tutorial_dates = coalesce(${p.tutorial_dates !== undefined ? (p.tutorial_dates ? JSON.stringify(p.tutorial_dates) : null) : null}::jsonb, tutorial_dates),
-        tutorial_fee_type = coalesce(${p.tutorial_fee_type ?? null}, tutorial_fee_type),
         tutorial_learnings = coalesce(${p.tutorial_learnings !== undefined ? JSON.stringify(p.tutorial_learnings) : null}::jsonb, tutorial_learnings),
         tutorial_things_to_bring = coalesce(${p.tutorial_things_to_bring ?? null}, tutorial_things_to_bring),
         tutorial_details = coalesce(${p.tutorial_details !== undefined ? JSON.stringify(p.tutorial_details) : null}::jsonb, tutorial_details),
