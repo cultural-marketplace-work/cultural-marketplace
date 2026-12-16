@@ -451,7 +451,7 @@ export default function TutorialDetailsForm({
       if (!response.ok || data.status !== 'success') {
         throw new Error(data.message || 'Could not save your tutorial. Please try again.');
       }
-      window.location.href = 'http://localhost:3100/artisan/products';
+      window.location.assign('/artisan/products');
     } catch (cause: unknown) {
       reportError(cause instanceof Error ? cause.message : 'Something went wrong. Please try again.');
     } finally {

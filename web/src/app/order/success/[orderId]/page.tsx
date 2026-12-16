@@ -63,7 +63,7 @@ export default async function OrderSuccessPage({ params }: { params: Promise<{ o
         <Header />
       </div>
 
-      <main className="mx-auto w-full max-w-4xl bg-canvas px-4 py-8 font-sans sm:py-10 print:max-w-none print:p-0">
+      <main className="receipt-print-page mx-auto w-full max-w-4xl bg-canvas px-4 py-8 font-sans sm:py-10 print:max-w-none">
         <OfficialReceiptTicketView
           order={order}
           items={items}
