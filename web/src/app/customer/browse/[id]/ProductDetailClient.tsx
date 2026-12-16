@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  AlertCircle,
   CalendarDays,
   CheckCircle2,
   Clock3,
@@ -866,15 +865,6 @@ export default function ProductDetailClient({
             {msg}
           </p>
         )}
-
-        <div className="flex items-start gap-2 rounded-xl border border-crimson-200 bg-crimson-50/70 px-3 py-2.5 text-xs leading-5 text-crimson-900">
-          <AlertCircle size={15} className="mt-0.5 shrink-0 text-crimson-700" aria-hidden="true" />
-          <p>
-            <strong className="font-bold">Booking policy:</strong> Once paid, there is{' '}
-            <strong className="font-bold">no refund</strong> and{' '}
-            <strong className="font-bold">no cancellation</strong> of bookings.
-          </p>
-        </div>
 
         <button
           type="button"

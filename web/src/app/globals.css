@@ -254,6 +254,20 @@ html {
   gap: 14px;
 }
 
+.receipt-print-page {
+  page: receipt;
+}
+
+@page receipt {
+  margin: 0;
+}
+
+@media print {
+  .receipt-print-page {
+    padding: 4mm !important;
+  }
+}
+
 .logo-loader-mark {
   display: flex;
   width: 190px;

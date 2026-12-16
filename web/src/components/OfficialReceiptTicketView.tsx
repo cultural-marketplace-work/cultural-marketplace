@@ -6,12 +6,10 @@ import {
   CheckCircle2,
   Clock3,
   CreditCard,
-  Mail,
   MapPin,
   Navigation,
   Package,
   Palette,
-  ReceiptText,
   ShieldCheck,
   Ticket,
   UserRound,
@@ -55,6 +53,72 @@ export interface OfficialReceiptTicketViewProps {
 }
 
 const ARIAL_FONT_STYLE = { fontFamily: 'Arial, var(--font-sans), sans-serif' };
+
+function ReceiptHeader({
+  platformName,
+  status,
+  title,
+  receiptNumber,
+  date,
+  passCode,
+}: {
+  platformName: string;
+  status: string;
+  title: string;
+  receiptNumber: string;
+  date: string;
+  passCode?: string | null;
+}) {
+  return (
+    <header className="px-3 pb-2 pt-3 text-center sm:px-4 sm:pt-4 print:pt-2">
+      <div className="flex items-center justify-center gap-2">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/cultural-marketplace-logo.png"
+          alt={`${platformName} Logo`}
+          className="h-7 w-auto max-w-[34px] object-contain print:h-7"
+        />
+        <div className="text-left leading-tight">
+          <h2 className="text-sm font-extrabold tracking-tight sm:text-base">
+            <span className="text-[#8B0000]">Cultural</span>{' '}
+            <span className="text-[#C5832B]">Marketplace</span>
+          </h2>
+          <p className="text-[7px] font-semibold text-crimson-700 sm:text-[8px]">
+            Agusan del Sur Indigenous Crafts and Experiences
+          </p>
+        </div>
+      </div>
+      <div className="mt-1">
+        <span className="inline-flex rounded-full bg-red-100 px-2.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-crimson-800">
+          {status}
+        </span>
+        <p className="mt-0.5 font-sans text-[11px] font-bold tabular-nums text-charcoal-800">
+          {receiptNumber}
+        </p>
+        {passCode && (
+          <p className="text-[9px] font-sans font-semibold tabular-nums text-charcoal-600">
+            Pass: {passCode}
+          </p>
+        )}
+        <p className="text-[9px] text-charcoal-600">
+          <span className="font-semibold">Generated:</span> {date}
+        </p>
+      </div>
+      <div className="mx-1 mt-1.5 border border-black py-0.5 text-[11px] font-extrabold uppercase leading-tight text-black">
+        {title}
+      </div>
+    </header>
+  );
+}
+
+function ReceiptFooter({ message, reference }: { message: string; reference: string }) {
+  return (
+    <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-abaca-300 bg-canvas px-6 py-3 text-xs">
+      <span className="font-bold text-crimson-700">{message}</span>
+      <span className="font-sans tabular-nums font-semibold text-charcoal-700">{reference}</span>
+    </footer>
+  );
+}
 
 function formatLongDate(value?: string | null): string {
   if (!value) return 'Confirmed Reservation';
@@ -148,25 +212,29 @@ export default function OfficialReceiptTicketView({
 }: OfficialReceiptTicketViewProps) {
   const createdDate = new Date(order.created_at);
   const year = Number.isNaN(createdDate.getTime()) ? new Date().getFullYear() : createdDate.getFullYear();
-
-  const formattedDateTime = createdDate.toLocaleString('en-US', {
+  const generatedAt = new Date();
+  const formattedDate = generatedAt.toLocaleDateString('en-US', {
     month: 'long',
     day: 'numeric',
     year: 'numeric',
+    timeZone: 'Asia/Manila',
+  });
+  const formattedTime = generatedAt.toLocaleTimeString('en-US', {
     hour: 'numeric',
     minute: '2-digit',
+    timeZone: 'Asia/Manila',
   });
+  const formattedDateTime = `${formattedDate} · ${formattedTime}`;
 
   const receiptNumber = `CM-${year}-${String(order.id).padStart(6, '0')}`;
   const orderNumber = `ORD-${String(order.id).padStart(5, '0')}`;
   const bookingBaseNumber = `BK-${year}-${String(order.id).padStart(5, '0')}`;
 
   const platformName = platform?.name || 'Cultural Marketplace';
-  const platformEmail = platform?.contactEmail || 'admin@culturalmarketplace.com';
-  const platformLocation = platform?.location || 'Agusan del Sur, Philippines';
 
   const workshopItems = items.filter((i) => i.purchase_type === 'workshop' || i.ticket_code);
   const hasWorkshop = workshopItems.length > 0;
+  const hasOrderReceipt = items.some((item) => item.purchase_type !== 'workshop');
   const hasPhysicalCraft = items.some((i) => i.purchase_type === 'product');
 
   const itemsSubtotal = items.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
@@ -177,6 +245,11 @@ export default function OfficialReceiptTicketView({
 
   const paymentMethodLabel = getPaymentMethodLabel(order.payment_method);
   const paymentStatus = getPaymentStatusInfo(order);
+  const receiptStatus = order.payment_method === 'free'
+    ? 'Booking Confirmed'
+    : paymentStatus.isPaid
+      ? 'Payment Confirmed'
+      : paymentStatus.label;
 
   return (
     <div className="space-y-6 print:space-y-4" style={ARIAL_FONT_STYLE}>
@@ -188,11 +261,19 @@ export default function OfficialReceiptTicketView({
             Order Confirmation
           </p>
           <h1 className="mt-1 font-sculpted text-2xl font-bold text-charcoal-900 sm:text-3xl">
-            {hasWorkshop ? 'Booking & Order Confirmed' : 'Order Confirmed Successfully'}
+            {hasWorkshop && hasOrderReceipt
+              ? 'Booking & Order Confirmed'
+              : hasWorkshop
+                ? 'Booking Confirmed'
+                : 'Order Confirmed Successfully'}
           </h1>
           <p className="mx-auto mt-2 max-w-2xl text-sm leading-relaxed text-charcoal-500">
-            Thank you, <b className="text-charcoal-900">{customer.name}</b>. Your official receipt
-            {hasWorkshop ? ' and tutorial booking receipt are' : ' is'} ready below.
+            Thank you, <b className="text-charcoal-900">{customer.name}</b>.{' '}
+            {hasWorkshop && hasOrderReceipt
+              ? 'Your official receipt and tutorial booking receipts are ready below.'
+              : hasWorkshop
+                ? 'Your tutorial booking receipt is ready below.'
+                : 'Your official receipt is ready below.'}
           </p>
 
           <div
@@ -241,91 +322,34 @@ export default function OfficialReceiptTicketView({
               <ArrowLeft size={14} aria-hidden="true" />
               <span>My Orders</span>
             </Link>
-            <span className="text-abaca-300">/</span>
             {hasWorkshop && (
               <>
+                <span className="text-abaca-300">/</span>
                 <Link
                   href="/customer/account/bookings"
                   className="font-bold text-charcoal-800 transition hover:text-crimson-700"
                 >
                   My Bookings
                 </Link>
-                <span className="text-abaca-300">/</span>
               </>
             )}
-            <span className="font-bold text-charcoal-900">Official Receipt</span>
           </div>
           <PrintReceiptButton />
         </div>
       )}
 
-      {/* 2. Official Order Receipt */}
-      <article className="overflow-hidden rounded-2xl border border-abaca-300 bg-white shadow-md print:border-stone-300 print:shadow-none">
-        {/* Heritage Ribbon */}
-        <div className="h-2 w-full bg-gradient-to-r from-crimson-700 via-ochre-600 to-charcoal-900" />
-
+      {/* 2. Product / Order Receipt */}
+      {hasOrderReceipt && (
+      <article className="overflow-hidden rounded-2xl bg-white shadow-md print:shadow-none">
+        <ReceiptHeader
+          platformName={platformName}
+          status={receiptStatus}
+          title="Official Receipt"
+          receiptNumber={receiptNumber}
+          date={formattedDateTime}
+        />
         <div className="p-5 sm:p-8 print:p-5">
-          {/* A. Platform Information & Receipt Information */}
-          <div className="flex flex-col justify-between gap-5 border-b border-abaca-200 pb-5 sm:flex-row sm:items-start print:flex-row">
-            {/* Platform Information */}
-            <div className="space-y-2">
-              <div className="flex items-center gap-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/cultural-marketplace-logo.png"
-                  alt={`${platformName} Logo`}
-                  className="h-11 w-auto max-w-[54px] object-contain print:h-10"
-                />
-                <div className="leading-tight">
-                  <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">
-                    <span className="text-[#8B0000]">Cultural</span>{' '}
-                    <span className="text-[#C5832B]">Marketplace</span>
-                  </h2>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-crimson-700">
-                    Agusan del Sur Indigenous Crafts &amp; Experiences
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-0.5 text-xs text-charcoal-500">
-                <p className="font-semibold text-charcoal-700">{platformName}</p>
-                <p className="inline-flex items-center gap-1.5">
-                  <Mail size={12} className="text-ochre-700" aria-hidden="true" />
-                  <span>{platformEmail}</span>
-                </p>
-                <p className="flex items-center gap-1.5">
-                  <MapPin size={12} className="text-ochre-700" aria-hidden="true" />
-                  <span>{platformLocation}</span>
-                </p>
-              </div>
-            </div>
-
-            {/* Receipt Information */}
-            <div className="rounded-xl border border-abaca-200 bg-canvas p-3.5 text-left sm:min-w-[235px] sm:text-right">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-ochre-300 bg-ochre-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ochre-900">
-                <ReceiptText size={11} aria-hidden="true" />
-                <span>Official Order Receipt</span>
-              </span>
-              <dl className="mt-2.5 space-y-1 text-xs">
-                <div className="flex justify-between gap-4 sm:justify-end">
-                  <dt className="text-abaca-700">Receipt No.:</dt>
-                  <dd className="font-sans tabular-nums font-bold text-charcoal-900">{receiptNumber}</dd>
-                </div>
-                <div className="flex justify-between gap-4 sm:justify-end">
-                  <dt className="text-abaca-700">Order No.:</dt>
-                  <dd className="font-sans tabular-nums font-bold text-charcoal-900">
-                    {orderNumber} (#{order.id})
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-4 sm:justify-end">
-                  <dt className="text-abaca-700">Date &amp; Time:</dt>
-                  <dd className="font-semibold text-charcoal-800">{formattedDateTime}</dd>
-                </div>
-              </dl>
-            </div>
-          </div>
-
-          {/* B. Customer Information & Payment Information */}
+          {/* Customer Information & Payment Information */}
           <div className="grid grid-cols-1 gap-5 border-b border-abaca-200 py-5 sm:grid-cols-2 print:grid-cols-2 print:py-4">
             {/* Customer Information */}
             <div className="space-y-2">
@@ -546,7 +570,13 @@ export default function OfficialReceiptTicketView({
             </div>
           </div>
         </div>
+
+        <ReceiptFooter
+          message="Thank you for supporting our artisans!"
+          reference={receiptNumber}
+        />
       </article>
+      )}
 
       {/* 3. Tutorial Booking Receipt (Displayed whenever the order includes a Workshop / Tutorial) */}
       {hasWorkshop && (
@@ -582,41 +612,16 @@ export default function OfficialReceiptTicketView({
               <div
                 key={item.id || idx}
                 id={`ticket-${item.id}`}
-                className="overflow-hidden rounded-2xl border-2 border-ochre-400 bg-white shadow-md print:break-inside-avoid print:border-stone-400 print:shadow-none"
+                className="overflow-hidden rounded-2xl bg-white shadow-md print:break-inside-avoid print:shadow-none"
               >
-                {/* Header Banner matching requested structure */}
-                <div className="bg-gradient-to-r from-charcoal-950 via-crimson-900 to-charcoal-900 px-6 py-5 text-white">
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="space-y-1">
-                      <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-ochre-300">
-                        {platformName.toUpperCase()}
-                      </p>
-                      <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-ochre-200">
-                        <CheckCircle2 size={12} aria-hidden="true" />
-                        <span>
-                          {paymentStatus.isPaid ? 'BOOKING CONFIRMED' : 'BOOKING RESERVED'}
-                        </span>
-                      </div>
-                      <h2 className="pt-1 font-sculpted text-xl font-bold tracking-wide text-white sm:text-2xl">
-                        TUTORIAL BOOKING RECEIPT
-                      </h2>
-                    </div>
-
-                    <div className="rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-left sm:text-right">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-ochre-200">
-                        Booking Receipt No.
-                      </p>
-                      <p className="mt-0.5 font-sans tabular-nums text-base font-bold text-white">
-                        {bookingReceiptCode}
-                      </p>
-                      {item.ticket_code && (
-                        <p className="mt-0.5 font-sans tabular-nums text-[11px] text-ochre-200">
-                          Pass: {item.ticket_code}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                <ReceiptHeader
+                  platformName={platformName}
+                  status={receiptStatus}
+                  title="Tutorial Booking Receipt"
+                  receiptNumber={bookingReceiptCode}
+                  date={formattedDateTime}
+                  passCode={item.ticket_code}
+                />
 
                 {/* Core Receipt Body */}
                 <div className="space-y-6 p-6">
@@ -780,16 +785,10 @@ export default function OfficialReceiptTicketView({
                   </div>
                 </div>
 
-                {/* Footer Thank-You Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-abaca-300 bg-canvas px-6 py-3 text-xs">
-                  <span className="font-bold text-crimson-700">
-                    Thank you for joining our cultural experience!
-                  </span>
-                  <span className="font-sans tabular-nums font-semibold text-charcoal-700">
-                    {bookingReceiptCode}
-                    {item.ticket_code ? ` · ${item.ticket_code}` : ''}
-                  </span>
-                </div>
+                <ReceiptFooter
+                  message="Thank you for joining our cultural experience!"
+                  reference={`${bookingReceiptCode}${item.ticket_code ? ` · ${item.ticket_code}` : ''}`}
+                />
               </div>
             );
           })}

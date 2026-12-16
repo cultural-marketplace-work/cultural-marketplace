@@ -123,6 +123,7 @@ export default function CheckoutClient({
   const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const totalQty = items.reduce((sum, item) => sum + item.quantity, 0);
   const hasPhysicalCraft = items.some((i) => i.purchase_type === 'product');
+  const hasWorkshopBooking = items.some((i) => i.purchase_type === 'workshop');
 
   const effectiveAddress = selectedAddress ? selectedAddress.address : manualAddress;
   const effectiveRecipientName = selectedAddress?.full_name || fullName;
@@ -1024,6 +1025,17 @@ export default function CheckoutClient({
               >
                 <AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <span>{error}</span>
+              </div>
+            )}
+
+            {hasWorkshopBooking && (
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-crimson-200 bg-crimson-50/70 px-3 py-2.5 text-xs leading-5 text-crimson-900">
+                <AlertCircle size={15} className="mt-0.5 shrink-0 text-crimson-700" aria-hidden="true" />
+                <p>
+                  <strong className="font-bold">Booking policy:</strong> Once paid, there is{' '}
+                  <strong className="font-bold">no refund</strong> and{' '}
+                  <strong className="font-bold">no cancellation</strong> of bookings.
+                </p>
               </div>
             )}
 
