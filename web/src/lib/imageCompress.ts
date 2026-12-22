@@ -1,21 +1,87 @@
 /**
  * Fast client-side image compression & format helpers.
- * Reduces 5MB-12MB phone camera photos down to ~150KB in under 50ms on device canvas.
+ * Reduces 5MB-12MB phone camera photos down to ~150KB while minimizing mobile RAM usage.
  */
+
+function releaseCanvas(canvas: HTMLCanvasElement | null) {
+  if (!canvas) return;
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+function isImageUploadFile(file: File): boolean {
+  return file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i.test(file.name);
+}
 
 export async function compressImage(
   file: File,
-  maxWidth = 1200,
-  maxHeight = 1200,
-  quality = 0.8
+  maxWidth = 1024,
+  maxHeight = 1024,
+  quality = 0.78
 ): Promise<File> {
-  if (typeof window === 'undefined' || !file.type.startsWith('image/')) {
+  if (typeof window === 'undefined' || !isImageUploadFile(file)) {
     return file;
   }
 
-  // If already under 200 KB, no heavy resizing needed
-  if (file.size <= 200 * 1024) {
+  // If already under 150 KB, no heavy resizing needed
+  if (file.size <= 150 * 1024) {
     return file;
+  }
+
+  // Prefer createImageBitmap with resizeWidth for large camera photos so Chrome does not decode 48MP bitmaps into RAM
+  if (typeof createImageBitmap === 'function') {
+    let bitmap: ImageBitmap | null = null;
+    let canvas: HTMLCanvasElement | null = null;
+    try {
+      const targetResize = Math.max(maxWidth, maxHeight);
+      if (file.size > 400 * 1024) {
+        try {
+          bitmap = await createImageBitmap(file, {
+            resizeWidth: targetResize,
+            resizeQuality: 'high',
+          });
+        } catch {
+          bitmap = await createImageBitmap(file);
+        }
+      } else {
+        bitmap = await createImageBitmap(file);
+      }
+      let { width, height } = bitmap;
+
+      if (width > maxWidth || height > maxHeight) {
+        const ratio = Math.min(maxWidth / width, maxHeight / height);
+        width = Math.max(1, Math.round(width * ratio));
+        height = Math.max(1, Math.round(height * ratio));
+      }
+
+      canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return file;
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      bitmap.close();
+      bitmap = null;
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas!.toBlob(resolve, 'image/jpeg', quality)
+      );
+      if (!blob || blob.size >= file.size) return file;
+
+      return new File([blob], (file.name || 'photo.jpg').replace(/\.[^.]+$/, '.jpg'), {
+        type: 'image/jpeg',
+        lastModified: Date.now(),
+      });
+    } catch {
+      // Fall back to HTMLImageElement below
+    } finally {
+      bitmap?.close();
+      releaseCanvas(canvas);
+    }
   }
 
   return new Promise<File>((resolve) => {
@@ -28,8 +94,8 @@ export async function compressImage(
 
       if (width > maxWidth || height > maxHeight) {
         const ratio = Math.min(maxWidth / width, maxHeight / height);
-        width = Math.round(width * ratio);
-        height = Math.round(height * ratio);
+        width = Math.max(1, Math.round(width * ratio));
+        height = Math.max(1, Math.round(height * ratio));
       }
 
       const canvas = document.createElement('canvas');
@@ -38,6 +104,7 @@ export async function compressImage(
 
       const ctx = canvas.getContext('2d');
       if (!ctx) {
+        releaseCanvas(canvas);
         resolve(file);
         return;
       }
@@ -48,10 +115,12 @@ export async function compressImage(
 
       canvas.toBlob(
         (blob) => {
+          releaseCanvas(canvas);
+          img.src = '';
           if (!blob || blob.size >= file.size) {
             resolve(file);
           } else {
-            const compressed = new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), {
+            const compressed = new File([blob], (file.name || 'photo.jpg').replace(/\.[^.]+$/, '.jpg'), {
               type: 'image/jpeg',
               lastModified: Date.now(),
             });

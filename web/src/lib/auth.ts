@@ -20,7 +20,7 @@ export async function createSession(user: SessionUser, rememberMe = true): Promi
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
-    ...(rememberMe ? { maxAge: 60 * 60 * 24 * 7 } : {}),
+    maxAge: rememberMe ? 60 * 60 * 24 * 7 : 60 * 60 * 24,
     path: '/',
   });
 }

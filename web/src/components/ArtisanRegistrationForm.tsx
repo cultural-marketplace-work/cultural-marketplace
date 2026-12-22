@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { compressImage, fileToDataUrl, dataUrlToFile } from '@/lib/imageCompress';
 import { extractOcrFields, type OcrApplicantFields } from '@/lib/ocrFields';
-import { prepareOcrCanvases, rotateCanvas } from '@/lib/ocrPreprocess';
+import { prepareOcrCanvases, releaseOcrCanvas, rotateCanvas } from '@/lib/ocrPreprocess';
 import { VALID_ARTISAN_ID_TYPES } from '@/lib/validArtisanIdTypes';
 import {
   createLivenessSession,
@@ -185,9 +185,10 @@ export default function ArtisanRegistrationForm({
 
   // Input refs
   const frontRef = useRef<HTMLInputElement>(null);
+  const frontCameraRef = useRef<HTMLInputElement>(null);
   const backRef = useRef<HTMLInputElement>(null);
+  const backCameraRef = useRef<HTMLInputElement>(null);
   const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
-  const selfieFileRef = useRef<HTMLInputElement>(null);
   const affiliationProofRef = useRef<HTMLInputElement>(null);
   const productSamplesRef = useRef<HTMLInputElement>(null);
 
@@ -200,6 +201,23 @@ export default function ArtisanRegistrationForm({
   const [camReady, setCamReady] = useState(false);
   const [camFacing, setCamFacing] = useState<'user' | 'environment'>('user');
   const [cameraError, setCameraError] = useState<string>('');
+  const idVideoRef = useRef<HTMLVideoElement>(null);
+  const idStreamRef = useRef<MediaStream | null>(null);
+  const [idCamSide, setIdCamSide] = useState<'front' | 'back' | null>(null);
+  const [idCamReady, setIdCamReady] = useState(false);
+  const [idCamOpening, setIdCamOpening] = useState(false);
+  const [liveCamSupported, setLiveCamSupported] = useState(true);
+  const [idCamError, setIdCamError] = useState('');
+  const [idCamFallbackSide, setIdCamFallbackSide] = useState<'front' | 'back' | null>(null);
+
+  useEffect(() => {
+    const supported =
+      typeof window !== 'undefined' &&
+      window.isSecureContext &&
+      typeof navigator !== 'undefined' &&
+      Boolean(navigator.mediaDevices?.getUserMedia);
+    setLiveCamSupported(supported);
+  }, []);
 
   // 1. Accidental Refresh Recovery: Restore draft on initial page mount
   useEffect(() => {
@@ -293,26 +311,40 @@ export default function ArtisanRegistrationForm({
       return;
     }
     const timer = setTimeout(() => {
-      try {
-        const payload = {
-          step,
-          form: { ...form, password: '' },
-          firstName,
-          middleName,
-          noMiddleName,
-          lastName,
-          token,
-          cachedOcr,
-          ocrHint,
-          livenessChallengeOrder,
+      const basePayload = {
+        step,
+        form: { ...form, password: '' },
+        firstName,
+        middleName,
+        noMiddleName,
+        lastName,
+        token,
+        cachedOcr,
+        ocrHint,
+        livenessChallengeOrder,
+      };
+      const attempts = [
+        {
+          ...basePayload,
           idFrontPreview,
           idBackPreview,
           affiliationProofPreview,
           productSamplePreviews,
-        };
-        localStorage.setItem(draftStorageKey, JSON.stringify(payload));
-      } catch {
-        // Exceeded quota or private mode: ignore
+        },
+        {
+          ...basePayload,
+          idFrontPreview,
+          idBackPreview,
+        },
+        basePayload,
+      ];
+      for (const candidate of attempts) {
+        try {
+          localStorage.setItem(draftStorageKey, JSON.stringify(candidate));
+          break;
+        } catch {
+          // Exceeded quota with large previews; retry with a lighter draft payload
+        }
       }
     }, 400);
     return () => clearTimeout(timer);
@@ -493,14 +525,12 @@ export default function ArtisanRegistrationForm({
     }
   }
 
-  // 3. Fast Multi-Pass On-Device OCR Handler (Contrast Stretch + Binarization + Orientation Recovery)
+  // 3. Lightweight ID Image Attachment (keeps mobile RAM low until both photos are attached)
   async function handleIdUpload(rawFile: File, side: 'front' | 'back') {
     setError('');
-    setOcrBusy(true);
+    setIdCamError('');
+    setIdCamFallbackSide(null);
     setOcrHint(`Preparing the ${side} of your ID…`);
-    const previousOcr = cachedOcrRef.current?.[side];
-    let workerPromise: Promise<Tesseract.Worker> | null = null;
-    let imageReady = false;
 
     try {
       delete ocrRawTextRef.current[side];
@@ -511,9 +541,9 @@ export default function ArtisanRegistrationForm({
         return Object.keys(next).length ? next : null;
       });
 
-      let compressed = await compressImage(rawFile, 1600, 1600, 0.85);
-      if (compressed.size > 2 * 1024 * 1024) {
-        compressed = await compressImage(rawFile, 1200, 1200, 0.78);
+      let compressed = await compressImage(rawFile, 1024, 1024, 0.78);
+      if (compressed.size > 900 * 1024) {
+        compressed = await compressImage(rawFile, 880, 880, 0.7);
       }
       if (compressed.size > 2 * 1024 * 1024) {
         throw new Error('The image is still too large after compression.');
@@ -523,68 +553,83 @@ export default function ArtisanRegistrationForm({
       if (side === 'front') {
         setIdFront(compressed);
         setIdFrontPreview(dataUrl);
-        imageReady = true;
         if (selfie) {
           void triggerFaceMatch(selfie, compressed);
         }
+        setOcrHint(
+          idBack
+            ? 'Both ID photos are ready! Tap Continue below.'
+            : 'Front of ID added. Now add the back of your ID.',
+        );
       } else {
         setIdBack(compressed);
         setIdBackPreview(dataUrl);
-        imageReady = true;
-      }
-
-      setOcrHint(`Enhancing ${side} image contrast for OCR…`);
-      const { contrastCanvas, binaryCanvas } = await prepareOcrCanvases(rawFile);
-
-      setOcrHint(`Loading on-device OCR engine…`);
-      workerPromise = ocrWorkerRef.current;
-      if (!workerPromise) {
-        workerPromise = import('tesseract.js').then(({ createWorker }) =>
-          createWorker('eng', undefined, {
-            logger: ({ status, progress }) => {
-              if (status === 'recognizing text') {
-                setOcrHint(`Reading the ${side} of your ID… ${Math.round(progress * 100)}%`);
-              } else {
-                setOcrHint('Preparing on-device OCR…');
-              }
-            },
-          })
+        setOcrHint(
+          idFront
+            ? 'Both ID photos are ready! Tap Continue below.'
+            : 'Back of ID added. Now add the front of your ID.',
         );
-        ocrWorkerRef.current = workerPromise;
       }
+    } catch (error) {
+      console.error(`ID ${side} image preparation failed:`, error);
+      setError('Could not open this photo. Please try a clearer or smaller picture.');
+      setOcrHint('Could not open this photo. Try taking a new picture or choosing another file.');
+    }
+  }
 
-      let worker: Tesseract.Worker;
-      try {
-        worker = await workerPromise;
-      } catch (err) {
-        if (ocrWorkerRef.current === workerPromise) ocrWorkerRef.current = null;
-        throw err;
-      }
+  // On-device OCR runs only after both photos are captured/selected, saving ~100MB+ WASM RAM during capture
+  async function scanSingleIdSide(
+    file: File,
+    side: 'front' | 'back',
+    getWorker: () => Promise<Tesseract.Worker>,
+  ): Promise<{ applicantFields: OcrApplicantFields; itemsFound: string[] }> {
+    const previousOcr = cachedOcrRef.current?.[side];
+    setOcrHint(`Brightening the ${side} of your ID…`);
+    let contrastCanvas: HTMLCanvasElement | null = null;
+    let binaryCanvas: HTMLCanvasElement | null = null;
+    let combinedText = '';
+    let fields: ReturnType<typeof extractOcrFields>;
 
-      // Pass 1: Contrast-normalized grayscale at high resolution
+    try {
+      const prepared = await prepareOcrCanvases(file);
+      contrastCanvas = prepared.contrastCanvas;
+      binaryCanvas = prepared.binaryCanvas;
+
+      setOcrHint(`Preparing ID reader…`);
+      const worker = await getWorker();
+
+      // Pass 1: Contrast-normalized grayscale at balanced mobile resolution
       const pass1 = await worker.recognize(contrastCanvas);
-      let combinedText = pass1.data.text || '';
-      let fields = extractOcrFields(combinedText);
+      combinedText = pass1.data.text || '';
+      fields = extractOcrFields(combinedText);
 
       // Pass 2: Binarized pass if key details or ID type weren't captured cleanly
       if (!fields.detected_id_type || !fields.id_number || !fields.full_name) {
-        setOcrHint(`Re-scanning ${side} with high-contrast filter…`);
+        setOcrHint(`Checking the ${side} of your ID more closely…`);
         const pass2 = await worker.recognize(binaryCanvas);
         if (pass2.data.text) {
           combinedText = `${combinedText}\n${pass2.data.text}`;
           fields = extractOcrFields(combinedText);
         }
       }
+      releaseOcrCanvas(binaryCanvas);
+      binaryCanvas = null;
 
       // Pass 3: Orientation recovery if the photo appears sideways or upside down
       const alnumCount = combinedText.replace(/[^A-Z0-9]/gi, '').length;
       if (!fields.detected_id_type && (alnumCount < 45 || (!fields.id_number && !fields.full_name))) {
         for (const angle of [90, 270, 180] as const) {
-          setOcrHint(`Checking rotated orientation (${angle}°) for ${side}…`);
+          setOcrHint(`Checking rotated photo of your ID (${side})…`);
           const rotated = rotateCanvas(contrastCanvas, angle);
-          const rotPass = await worker.recognize(rotated);
-          const rotFields = extractOcrFields(rotPass.data.text || '');
-          const rotAlnum = (rotPass.data.text || '').replace(/[^A-Z0-9]/gi, '').length;
+          let rotText = '';
+          try {
+            const rotPass = await worker.recognize(rotated);
+            rotText = rotPass.data.text || '';
+          } finally {
+            releaseOcrCanvas(rotated);
+          }
+          const rotFields = extractOcrFields(rotText);
+          const rotAlnum = rotText.replace(/[^A-Z0-9]/gi, '').length;
 
           if (
             rotFields.detected_id_type ||
@@ -592,7 +637,7 @@ export default function ArtisanRegistrationForm({
             rotFields.full_name ||
             rotAlnum > alnumCount + 20
           ) {
-            combinedText = `${rotPass.data.text}\n${combinedText}`;
+            combinedText = `${rotText}\n${combinedText}`;
             fields = extractOcrFields(combinedText);
             if (fields.detected_id_type && (fields.id_number || fields.full_name)) {
               break;
@@ -600,118 +645,172 @@ export default function ArtisanRegistrationForm({
           }
         }
       }
+    } finally {
+      releaseOcrCanvas(contrastCanvas);
+      releaseOcrCanvas(binaryCanvas);
+    }
 
-      ocrRawTextRef.current[side] = combinedText;
-      const bothSidesText = [ocrRawTextRef.current.front, ocrRawTextRef.current.back]
-        .filter(Boolean)
-        .join('\n');
-      const bothSidesFields = extractOcrFields(bothSidesText);
+    ocrRawTextRef.current[side] = combinedText;
+    const bothSidesText = [ocrRawTextRef.current.front, ocrRawTextRef.current.back]
+      .filter(Boolean)
+      .join('\n');
+    const bothSidesFields = extractOcrFields(bothSidesText);
 
-      const applicantFields: OcrApplicantFields = {
-        full_name: fields.full_name,
-        id_number: fields.id_number,
-        dob: fields.dob,
-        address: fields.address,
-        id_expiry_date: fields.id_expiry_date,
-        id_expiry_label_found: fields.id_expiry_label_found,
-        ocr_readable: fields.ocr_readable,
-        detected_id_type: fields.detected_id_type ?? bothSidesFields.detected_id_type,
+    const applicantFields: OcrApplicantFields = {
+      full_name: fields.full_name,
+      id_number: fields.id_number,
+      dob: fields.dob,
+      address: fields.address,
+      id_expiry_date: fields.id_expiry_date,
+      id_expiry_label_found: fields.id_expiry_label_found,
+      ocr_readable: fields.ocr_readable,
+      detected_id_type: fields.detected_id_type ?? bothSidesFields.detected_id_type,
+    };
+
+    updateCachedOcr((prev) => ({
+      ...(prev ?? {}),
+      [side]: applicantFields,
+    }));
+
+    const resolvedName = applicantFields.full_name ?? bothSidesFields.full_name;
+    const resolvedIdNumber = applicantFields.id_number ?? bothSidesFields.id_number;
+    const resolvedDob = applicantFields.dob ?? bothSidesFields.dob;
+    const resolvedExpiry = applicantFields.id_expiry_date ?? bothSidesFields.id_expiry_date;
+    const resolvedAddress = applicantFields.address ?? bothSidesFields.address;
+
+    setForm((prev) => {
+      const currentIdNumber = prev.id_number.trim();
+      const currentDob = prev.dob.trim();
+      const currentIdExpiryDate = prev.id_expiry_date.trim();
+      const currentName = prev.name.trim();
+      const isPreviousOcrIdNumber =
+        Boolean(previousOcr?.id_number?.trim()) &&
+        currentIdNumber === previousOcr?.id_number?.trim();
+      const isPreviousOcrDob =
+        Boolean(previousOcr?.dob?.trim()) && currentDob === previousOcr?.dob?.trim();
+      const isPreviousOcrExpiryDate =
+        Boolean(previousOcr?.id_expiry_date?.trim()) &&
+        currentIdExpiryDate === previousOcr?.id_expiry_date?.trim();
+      const isPreviousOcrName =
+        Boolean(previousOcr?.full_name?.trim()) &&
+        currentName === previousOcr?.full_name?.trim();
+      const applicantName = applicant?.name?.trim() ?? '';
+      const applicantLocation = applicant?.location?.trim() ?? '';
+      const isUneditedAccountName = Boolean(applicantName) && currentName === applicantName;
+      const isUneditedAccountAddress =
+        Boolean(applicantLocation) && prev.location.trim() === applicantLocation;
+
+      return {
+        ...prev,
+        name:
+          resolvedName && (isPreviousOcrName || isUneditedAccountName || !currentName)
+            ? resolvedName
+            : prev.name,
+        id_number:
+          currentIdNumber.toUpperCase() === 'ENTITY' || isPreviousOcrIdNumber
+            ? resolvedIdNumber ?? ''
+            : resolvedIdNumber && !currentIdNumber
+              ? resolvedIdNumber
+              : prev.id_number,
+        dob: isPreviousOcrDob
+          ? resolvedDob ?? ''
+          : resolvedDob && !currentDob
+            ? resolvedDob
+            : prev.dob,
+        id_expiry_date:
+          isPreviousOcrExpiryDate || !currentIdExpiryDate
+            ? resolvedExpiry ?? ''
+            : prev.id_expiry_date,
+        location:
+          resolvedAddress && (!prev.location.trim() || isUneditedAccountAddress)
+            ? resolvedAddress
+            : prev.location,
       };
+    });
 
-      updateCachedOcr((prev) => ({
-        ...(prev ?? {}),
-        [side]: applicantFields,
-      }));
+    const itemsFound = [
+      applicantFields.full_name && 'Name',
+      applicantFields.id_number && 'ID number',
+      applicantFields.dob && 'Date of birth',
+      applicantFields.address && 'Address',
+    ].filter((v): v is string => Boolean(v));
 
-      const resolvedName = applicantFields.full_name ?? bothSidesFields.full_name;
-      const resolvedIdNumber = applicantFields.id_number ?? bothSidesFields.id_number;
-      const resolvedDob = applicantFields.dob ?? bothSidesFields.dob;
-      const resolvedExpiry = applicantFields.id_expiry_date ?? bothSidesFields.id_expiry_date;
-      const resolvedAddress = applicantFields.address ?? bothSidesFields.address;
+    return { applicantFields, itemsFound };
+  }
 
-      setForm((prev) => {
-        const currentIdNumber = prev.id_number.trim();
-        const currentDob = prev.dob.trim();
-        const currentIdExpiryDate = prev.id_expiry_date.trim();
-        const currentName = prev.name.trim();
-        const isPreviousOcrIdNumber =
-          Boolean(previousOcr?.id_number?.trim()) &&
-          currentIdNumber === previousOcr?.id_number?.trim();
-        const isPreviousOcrDob =
-          Boolean(previousOcr?.dob?.trim()) && currentDob === previousOcr?.dob?.trim();
-        const isPreviousOcrExpiryDate =
-          Boolean(previousOcr?.id_expiry_date?.trim()) &&
-          currentIdExpiryDate === previousOcr?.id_expiry_date?.trim();
-        const isPreviousOcrName =
-          Boolean(previousOcr?.full_name?.trim()) &&
-          currentName === previousOcr?.full_name?.trim();
-        const applicantName = applicant?.name?.trim() ?? '';
-        const applicantLocation = applicant?.location?.trim() ?? '';
-        const isUneditedAccountName = Boolean(applicantName) && currentName === applicantName;
-        const isUneditedAccountAddress =
-          Boolean(applicantLocation) && prev.location.trim() === applicantLocation;
+  async function runPendingIdOcr(forceRescan = false): Promise<Partial<Record<'front' | 'back', OcrApplicantFields>> | null> {
+    if (forceRescan) {
+      ocrRawTextRef.current = {};
+      updateCachedOcr(() => null);
+    }
 
-        return {
-          ...prev,
-          name:
-            resolvedName && (isPreviousOcrName || isUneditedAccountName || !currentName)
-              ? resolvedName
-              : prev.name,
-          id_number:
-            currentIdNumber.toUpperCase() === 'ENTITY' || isPreviousOcrIdNumber
-              ? resolvedIdNumber ?? ''
-              : resolvedIdNumber && !currentIdNumber
-                ? resolvedIdNumber
-                : prev.id_number,
-          dob: isPreviousOcrDob
-            ? resolvedDob ?? ''
-            : resolvedDob && !currentDob
-              ? resolvedDob
-              : prev.dob,
-          id_expiry_date:
-            isPreviousOcrExpiryDate || !currentIdExpiryDate
-              ? resolvedExpiry ?? ''
-              : prev.id_expiry_date,
-          location:
-            resolvedAddress && (!prev.location.trim() || isUneditedAccountAddress)
-              ? resolvedAddress
-              : prev.location,
-        };
-      });
+    const sidesToScan = (['front', 'back'] as const).filter((side) => {
+      const file = side === 'front' ? idFront : idBack;
+      return Boolean(file) && (forceRescan || !cachedOcrRef.current?.[side]);
+    });
 
-      const itemsFound = [
-        applicantFields.full_name && 'Name',
-        applicantFields.id_number && 'ID number',
-        applicantFields.dob && 'Date of birth',
-        applicantFields.address && 'Address',
-      ].filter(Boolean);
+    if (sidesToScan.length === 0) {
+      return cachedOcrRef.current;
+    }
 
-      const detectedNote = applicantFields.detected_id_type
-        ? ` (${applicantFields.detected_id_type})`
-        : '';
+    setError('');
+    setOcrBusy(true);
+    let activeSideLabel: 'front' | 'back' = sidesToScan[0];
+
+    const getWorker = async () => {
+      let existing = ocrWorkerRef.current;
+      if (!existing) {
+        existing = import('tesseract.js').then(({ createWorker }) =>
+          createWorker('eng', undefined, {
+            logger: ({ status, progress }) => {
+              if (status === 'recognizing text') {
+                setOcrHint(`Reading your ID (${activeSideLabel})… ${Math.round(progress * 100)}%`);
+              } else {
+                setOcrHint('Preparing ID reader…');
+              }
+            },
+          })
+        );
+        ocrWorkerRef.current = existing;
+      }
+      try {
+        return await existing;
+      } catch (err) {
+        if (ocrWorkerRef.current === existing) ocrWorkerRef.current = null;
+        throw err;
+      }
+    };
+
+    try {
+      const allFoundItems = new Set<string>();
+      for (const side of sidesToScan) {
+        activeSideLabel = side;
+        const file = side === 'front' ? idFront : idBack;
+        if (!file) continue;
+        const { itemsFound } = await scanSingleIdSide(file, side, getWorker);
+        itemsFound.forEach((item) => allFoundItems.add(item));
+      }
+
+      const detectedType = getDetectedIdTypes(cachedOcrRef.current)[0];
+      const detectedNote = detectedType ? ` (${detectedType})` : '';
+      const foundList = [...allFoundItems];
 
       setOcrHint(
-        itemsFound.length
-          ? `ID ${side} read${detectedNote}. Auto-filled ${itemsFound.join(', ')}.`
-          : applicantFields.detected_id_type
-            ? `ID ${side} attached${detectedNote}. You can review or enter any missing details on the next step.`
-            : `ID ${side} attached. OCR could not clearly read all details — try a brighter flat photo or tap Re-scan.`
+        foundList.length
+          ? `ID checked${detectedNote}. We filled in your ${foundList.join(', ')}.`
+          : detectedType
+            ? `ID checked${detectedNote}. You can fill in any blank details on the next screen.`
+            : 'Could not read all text clearly from your ID — try a clearer photo in bright light and tap Re-check ID.',
       );
     } catch (error) {
-      console.error(`ID ${side} image processing failed:`, error);
-      if (!imageReady) {
-        setError('This photo could not be prepared on this device. Try a smaller image or take a new picture.');
-      }
-      setOcrHint(
-        imageReady
-          ? `ID ${side} attached, but OCR could not read it. An admin will need to review the ID.`
-          : 'Could not prepare this image. Try a smaller photo or take a new picture.'
-      );
+      console.error('On-device ID OCR failed:', error);
+      setOcrHint('Could not read text automatically from the ID photo. Our staff will check your uploaded ID.');
     } finally {
-      if (workerPromise && ocrWorkerRef.current === workerPromise) {
-        ocrWorkerRef.current = null;
+      const activeWorkerPromise = ocrWorkerRef.current;
+      ocrWorkerRef.current = null;
+      if (activeWorkerPromise) {
         try {
-          const worker = await workerPromise;
+          const worker = await activeWorkerPromise;
           await worker.terminate();
         } catch (error) {
           console.error('Could not stop the local OCR worker:', error);
@@ -719,6 +818,8 @@ export default function ArtisanRegistrationForm({
       }
       setOcrBusy(false);
     }
+
+    return cachedOcrRef.current;
   }
 
   async function submitDetails(e: React.FormEvent) {
@@ -929,10 +1030,184 @@ export default function ArtisanRegistrationForm({
         streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
       }
+      if (idStreamRef.current) {
+        idStreamRef.current.getTracks().forEach((t) => t.stop());
+        idStreamRef.current = null;
+      }
       faceLandmarkerRef.current?.close();
       faceLandmarkerRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (step !== 'id' && (idCamSide !== null || idStreamRef.current)) {
+      stopIdCamera();
+    }
+  }, [step, idCamSide]);
+
+  useEffect(() => {
+    if (!idCamSide) return;
+    const video = idVideoRef.current;
+    const stream = idStreamRef.current;
+    if (!video || !stream) return;
+
+    let cancelled = false;
+    video.srcObject = stream;
+
+    const markReady = () => {
+      if (!cancelled && video.videoWidth > 0 && video.videoHeight > 0) {
+        setIdCamReady(true);
+      }
+    };
+
+    video.addEventListener('loadedmetadata', markReady);
+    video.addEventListener('canplay', markReady);
+    video.play()
+      .then(() => {
+        if (!cancelled) setIdCamReady(true);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      video.removeEventListener('loadedmetadata', markReady);
+      video.removeEventListener('canplay', markReady);
+    };
+  }, [idCamSide]);
+
+  function stopIdCamera() {
+    if (idStreamRef.current) {
+      idStreamRef.current.getTracks().forEach((t) => t.stop());
+      idStreamRef.current = null;
+    }
+    if (idVideoRef.current) {
+      idVideoRef.current.srcObject = null;
+    }
+    setIdCamOpening(false);
+    setIdCamReady(false);
+    setIdCamSide(null);
+  }
+
+  function triggerFileInput(input: HTMLInputElement | null) {
+    if (!input) return;
+    input.value = '';
+    input.click();
+  }
+
+  function openNativeIdCamera(side: 'front' | 'back') {
+    stopIdCamera();
+    const targetRef = side === 'front' ? frontCameraRef : backCameraRef;
+    triggerFileInput(targetRef.current);
+  }
+
+  async function startIdCamera(side: 'front' | 'back') {
+    stopCamera();
+    if (idStreamRef.current) {
+      idStreamRef.current.getTracks().forEach((t) => t.stop());
+      idStreamRef.current = null;
+    }
+
+    setError('');
+    setIdCamError('');
+    setIdCamFallbackSide(null);
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      openNativeIdCamera(side);
+      return;
+    }
+
+    setIdCamOpening(true);
+    setIdCamReady(false);
+
+    try {
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        });
+      } catch (innerErr) {
+        const name = innerErr instanceof DOMException ? innerErr.name : '';
+        if (name === 'NotAllowedError' || name === 'SecurityError') {
+          throw innerErr;
+        }
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'environment' },
+            audio: false,
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false,
+          });
+        }
+      }
+
+      idStreamRef.current = stream;
+      setIdCamOpening(false);
+      setIdCamSide(side);
+    } catch (err) {
+      console.warn('In-page ID camera unavailable:', err);
+      stopIdCamera();
+      const name = err instanceof DOMException ? err.name : '';
+      const message =
+        name === 'NotAllowedError' || name === 'PermissionDeniedError'
+          ? 'Camera permission was blocked. Allow camera access in your browser settings, or pick a saved photo via Upload File.'
+          : 'Live in-page camera could not start on this device. You can pick a saved photo via Upload File or try the Phone Camera App.';
+      setIdCamError(message);
+      setIdCamFallbackSide(side);
+    }
+  }
+
+  function captureIdPhoto() {
+    const side = idCamSide;
+    const video = idVideoRef.current;
+    if (!side || !video || !video.videoWidth || !video.videoHeight) return;
+
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    const scale = Math.min(1, 1200 / Math.max(vw, vh));
+    const width = Math.max(1, Math.round(vw * scale));
+    const height = Math.max(1, Math.round(vh * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      canvas.width = 0;
+      canvas.height = 0;
+      stopIdCamera();
+      setError('Could not capture photo on this device. Please try Upload File.');
+      return;
+    }
+
+    ctx.drawImage(video, 0, 0, width, height);
+    stopIdCamera();
+
+    canvas.toBlob(
+      (blob) => {
+        canvas.width = 0;
+        canvas.height = 0;
+        if (!blob) {
+          setError('Could not capture photo from camera. Please try again or use Upload File.');
+          return;
+        }
+        const capturedFile = new File([blob], `id-${side}.jpg`, {
+          type: 'image/jpeg',
+          lastModified: Date.now(),
+        });
+        void handleIdUpload(capturedFile, side);
+      },
+      'image/jpeg',
+      0.85,
+    );
+  }
 
   async function startCamera(facing?: 'user' | 'environment') {
     const targetFacing: 'user' | 'environment' =
@@ -955,7 +1230,7 @@ export default function ArtisanRegistrationForm({
 
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('Your browser does not support live camera access. Upload a photo for temporary face comparison.');
+        throw new Error('Live camera is unavailable here. Open this page over HTTPS or use a phone with a camera.');
       }
 
       let stream: MediaStream;
@@ -991,14 +1266,16 @@ export default function ArtisanRegistrationForm({
     } catch (err: unknown) {
       console.error('Camera access error:', err);
       stopCamera();
-      setLivenessStatus('manual_review');
-      setLivenessMessage('Live camera verification is unavailable. You may upload a photo for temporary face comparison; the image will not be saved.');
+      setLivenessStatus('idle');
+      setLivenessMessage('Allow camera access and try again to complete the live face check.');
       const msg = err instanceof Error ? err.message : '';
-      let formatted = 'Unable to access camera. Please check camera permissions or upload a photo for temporary face comparison.';
+      let formatted = 'Unable to open your camera. Please allow camera access and try again.';
       if (msg.includes('Permission') || msg.includes('NotAllowedError') || msg.includes('PermissionDeniedError')) {
-        formatted = 'Camera permission was blocked. Grant camera access or upload a photo for temporary face comparison.';
+        formatted = 'Camera permission was blocked. Allow camera access in your browser settings and try again.';
       } else if (msg.includes('NotFound') || msg.includes('DevicesNotFoundError')) {
-        formatted = 'No camera device detected. Attach a camera or upload a photo for temporary face comparison.';
+        formatted = 'No camera was found on this device. Use a device with a working camera.';
+      } else if (msg.includes('HTTPS') || msg.includes('unavailable')) {
+        formatted = msg;
       }
       setCameraError(formatted);
       setError(formatted);
@@ -1268,31 +1545,28 @@ export default function ArtisanRegistrationForm({
     const automaticallyApproved = submissionDecision === 'auto_approved';
     if (applicant) {
       return (
-        <main className="flex min-h-screen items-center justify-center bg-canvas px-3 py-8">
-          <div className="mx-auto w-full max-w-[416px]">
+        <main className="min-h-screen bg-white sm:flex sm:items-center sm:justify-center sm:bg-canvas sm:px-3 sm:py-8">
+          <div className="mx-auto w-full sm:max-w-[335px]">
             <ArtisanHeader step="done" compact />
-            <section className="rounded-b-[18px] border-x border-b border-stone-300 bg-white px-6 py-6 text-center shadow-sm">
-              <CheckCircle2 size={30} className={`mx-auto ${automaticallyApproved ? 'text-green-700' : 'text-ochre-700'}`} aria-hidden="true" />
-              <h2 className="mt-2 font-serif text-lg font-bold text-brand-900">
-                {automaticallyApproved ? 'Account verified' : 'Verification submitted'}
+            <section className="bg-white px-4 pb-6 pt-4 text-center sm:rounded-b-[18px] sm:border-x sm:border-b sm:border-stone-300 sm:pb-5">
+              <CheckCircle2 size={36} className={`mx-auto ${automaticallyApproved ? 'text-green-700' : 'text-ochre-700'}`} aria-hidden="true" />
+              <h2 className="mt-2 font-serif text-lg font-bold text-charcoal-900">
+                {automaticallyApproved ? 'Your account is verified!' : 'Application sent!'}
               </h2>
               <p className="mt-2 text-xs leading-relaxed text-stone-600">
                 {automaticallyApproved
-                  ? 'All verification criteria passed. Your artisan tools are now available.'
-                  : 'One or more checks need attention. Your application is waiting for manual admin review.'}
+                  ? 'All checks passed. You can now open your shop and add your crafts.'
+                  : 'We received your ID and craft photos. Our team will check your details soon.'}
               </p>
-              <p className="mt-3 text-[10px] text-stone-500">
-                {automaticallyApproved ? 'Your identity checks passed automatically.' : 'An admin will review the submitted documents and flagged criteria.'}
-              </p>
-              <p className="mt-4 rounded-lg border border-ochre-200 bg-ochre-50 p-3 text-xs text-ochre-900">
-                Account Status: <b>Registered</b><br />
-                Artisan Status: <b>{automaticallyApproved ? 'Verified' : 'Pending Manual Review'}</b>
-              </p>
+              <div className="mt-4 rounded-xl border border-ochre-200 bg-ochre-50 p-3 text-xs text-ochre-900">
+                <p>Account: <b>Active</b></p>
+                <p className="mt-0.5">Verification: <b>{automaticallyApproved ? 'Verified Artisan' : 'Waiting for Staff Review'}</b></p>
+              </div>
               <Link
                 href="/artisan/dashboard"
-                className="mt-4 inline-flex h-7 w-full items-center justify-center rounded-md bg-[#a00000] px-3 py-1 text-[10px] font-semibold text-white transition hover:bg-[#850000]"
+                className="mt-4 inline-flex min-h-10 w-full items-center justify-center rounded-md bg-crimson-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-crimson-800"
               >
-                Go to my artisan account
+                Go to My Artisan Dashboard
               </Link>
             </section>
           </div>
@@ -1328,39 +1602,41 @@ export default function ArtisanRegistrationForm({
   const compactVerification = Boolean(applicant) && ['id', 'details', 'face', 'credentials'].includes(step);
   const compactIdVerification = compactVerification && step === 'id';
   const inputClass = compactVerification
-    ? 'h-7 w-full rounded-md border border-abaca-300 bg-white px-2 py-1 text-[11px] text-charcoal-900 placeholder:text-stone-400 focus:border-ochre-600 focus:outline-none focus:ring-1 focus:ring-ochre-600'
+    ? 'h-10 w-full rounded-md border border-stone-300 bg-white px-3 text-base text-charcoal-900 placeholder:text-stone-400 focus:border-crimson-600 focus:outline-none focus:ring-2 focus:ring-crimson-600/20 sm:text-sm'
     : 'input w-full';
   const labelClass = compactVerification
-    ? 'mt-2 block text-[11px] font-medium text-stone-700'
+    ? 'mt-3 block text-xs font-semibold text-charcoal-900'
     : 'mt-4 block text-sm font-medium text-stone-700';
-  const compactPrimaryButton = 'inline-flex items-center justify-center gap-1.5 rounded-md bg-[#a00000] px-3 py-1 text-[10px] font-semibold text-white transition hover:bg-[#850000] disabled:cursor-not-allowed disabled:opacity-50';
-  const compactOutlineButton = 'inline-flex items-center justify-center gap-1.5 rounded-md border border-stone-300 bg-white px-3 py-1 text-[10px] font-medium text-stone-600 transition hover:border-ochre-500 hover:bg-ochre-50 disabled:cursor-not-allowed disabled:opacity-50';
-  const compactWidePrimaryButton = `${compactPrimaryButton} h-7 w-full`;
-  const compactWideOutlineButton = `${compactOutlineButton} h-7 w-full`;
+  const compactPrimaryButton = 'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md bg-crimson-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-crimson-800 disabled:cursor-not-allowed disabled:opacity-50';
+  const compactOutlineButton = 'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 transition hover:border-ochre-500 hover:bg-ochre-50 disabled:cursor-not-allowed disabled:opacity-50';
+  const compactWidePrimaryButton = `${compactPrimaryButton} w-full`;
+  const compactWideOutlineButton = `${compactOutlineButton} w-full`;
   const loadingMessage = step === 'face'
     ? ''
     : busy
     ? step === 'credentials'
-      ? 'Submitting your artisan verification…'
+      ? 'Sending your application…'
       : step === 'details'
-        ? 'Validating applicant details…'
-        : 'Verifying your account…'
+        ? 'Checking your information…'
+        : 'Checking your account…'
     : ocrBusy
-      ? 'Reading ID details…'
+      ? 'Checking your ID photos…'
       : '';
 
       return (
     <ArtisanLanguageProvider language={form.preferred_language} messages={messages}>
-    <main className={step === 'account' || step === 'otp' || compactVerification
-      ? 'flex min-h-screen items-center justify-center bg-canvas px-3 py-8'
-      : 'min-h-screen bg-canvas px-4 py-10'}>
+    <main className={compactVerification
+      ? 'min-h-screen bg-white sm:flex sm:items-center sm:justify-center sm:bg-canvas sm:px-3 sm:py-8'
+      : step === 'account' || step === 'otp'
+        ? 'flex min-h-screen items-center justify-center bg-canvas px-3 py-8'
+        : 'min-h-screen bg-canvas px-4 py-10'}>
   <div className={`mx-auto w-full ${
     step === 'account'
       ? 'max-w-[450px]'
       : step === 'otp'
         ? 'max-w-[450px]'
         : compactVerification
-          ? 'max-w-[416px]'
+          ? 'sm:max-w-[335px]'
           : 'max-w-xl'
   }`}>
     {step !== 'account' && step !== 'otp' && (
@@ -1814,7 +2090,7 @@ export default function ArtisanRegistrationForm({
 
       {(step === 'id' || step === 'details') && (
         <div className={compactVerification
-          ? 'mt-0 space-y-3 rounded-b-[18px] border-x border-b border-t-0 border-stone-300 bg-white px-6 pb-5 pt-4 shadow-sm'
+          ? 'mt-0 space-y-4 bg-white px-4 pb-6 pt-4 sm:rounded-b-[18px] sm:border-x sm:border-b sm:border-t-0 sm:border-stone-300 sm:pb-5'
           : 'card mt-6 space-y-6 p-6'}>
           {!compactVerification && (
             <div className="rounded-lg border border-ochre-200 bg-ochre-50 p-3 text-xs text-ochre-900">
@@ -1822,10 +2098,10 @@ export default function ArtisanRegistrationForm({
             </div>
           )}
           {draftRestored && compactVerification && (
-            <div className="flex items-start gap-2 rounded-lg border border-ochre-200 bg-ochre-50 px-3 py-2 text-[9px] leading-snug text-ochre-900">
-              <Info size={14} className="mt-0.5 shrink-0 text-ochre-700" aria-hidden="true" />
+            <div className="flex items-start gap-2 rounded-lg border border-ochre-200 bg-ochre-50 px-3 py-2.5 text-[11px] leading-snug text-ochre-900">
+              <Info size={16} className="mt-0.5 shrink-0 text-ochre-700" aria-hidden="true" />
               <p className="min-w-0 flex-1">
-                <b>Draft restored.</b> Your saved details and ID photos are ready. Selfies are not saved, so recapture yours during face verification.
+                <b>Saved progress restored.</b> Your details and ID photos are ready. You will take your selfie again on Step 4.
               </p>
               <button
                 type="button"
@@ -1837,35 +2113,25 @@ export default function ArtisanRegistrationForm({
             </div>
           )}
           {step === 'id' && (
-          <div className={compactIdVerification ? 'space-y-2' : 'rounded-xl border-2 border-brand-200 bg-brand-50/40 p-4 space-y-3'}>
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                {!compactIdVerification && <div className="flex items-center gap-1.5">
-                  <span className="text-xl"></span>
-                </div>}
-                <p className={compactIdVerification ? 'text-[10px] leading-[1.25] text-stone-600' : 'mt-1 text-xs leading-relaxed text-stone-600'}>
-                  Choose an accepted Philippine government ID that shows your address, then upload clear photos of both sides. An admin will verify the document.
-                </p>
-              </div>
-              
-            </div>
-
-            <div className={compactIdVerification ? 'mx-[10px]' : ''}>
-              <label className={compactIdVerification ? 'sr-only' : 'block text-sm font-medium text-stone-700'} htmlFor="id_type">Valid ID type</label>
+          <div className={compactIdVerification ? 'space-y-3' : 'rounded-xl border-2 border-brand-200 bg-brand-50/40 p-4 space-y-3'}>
+            <div className={compactIdVerification ? 'rounded-lg border border-stone-200 bg-stone-50/80 p-3' : ''}>
+              <label className="mb-1.5 block text-xs font-bold text-charcoal-900" htmlFor="id_type">
+                {compactIdVerification ? '1. Choose Your Valid ID' : 'Valid ID type'}
+              </label>
               <select
                 id="id_type"
                 className={compactIdVerification
-                  ? 'h-6 w-full rounded-[4px] border border-crimson-600 bg-white px-2 text-[10px] text-stone-700 focus:outline-none focus:ring-1 focus:ring-crimson-600'
+                  ? 'h-10 w-full rounded-md border border-crimson-600 bg-white px-3 text-xs font-medium text-charcoal-900 focus:outline-none focus:ring-2 focus:ring-crimson-600/20'
                   : inputClass}
                 value={form.id_type}
                 onChange={(e) => set('id_type', e.target.value)}
               >
-                <option value="">Choose a valid ID</option>
+                <option value="">Tap to pick your ID…</option>
                 {VALID_ARTISAN_ID_TYPES.map((idType) => <option key={idType} value={idType}>{idType}</option>)}
               </select>
-              {!compactIdVerification && (
-                <p className="mt-1 text-xs text-stone-500">The ID must display your current address. If OCR cannot read it, you can enter the address manually on the next step.</p>
-              )}
+              <p className="mt-1.5 text-[11px] leading-snug text-stone-600">
+                Use a government ID that shows your name, photo, and address.
+              </p>
             </div>
 
             <div className={compactIdVerification
@@ -1873,24 +2139,110 @@ export default function ArtisanRegistrationForm({
               : 'space-y-3 pt-1'}>
               {compactIdVerification && (
                 <div>
-                  <h2 className="text-xs font-bold text-stone-600">Upload Your Government ID</h2>
-                  <p className="mt-0.5 text-[9px] leading-[1.3] text-stone-500">
-                    Please upload a valid Philippine government-issued ID for identity verification. Make sure its information and photo are clear and readable.
+                  <h2 className="text-xs font-bold text-charcoal-900">2. Add Photos of Front &amp; Back</h2>
+                  <p className="mt-1 text-[11px] leading-snug text-stone-600">
+                    Place your ID flat in bright light so all words and your photo are clear.
                   </p>
                 </div>
               )}
-              <div className="grid grid-cols-2 gap-2">
+              {!liveCamSupported && !idCamSide && (
+                <div className={`rounded-lg border border-ochre-200 bg-ochre-50 text-ochre-900 ${compactIdVerification ? 'px-3 py-2 text-[11px] leading-snug' : 'px-3 py-2 text-xs leading-relaxed'}`}>
+                  <span className="font-semibold">Tip for phones:</span> You can take photos using your phone&apos;s Camera app first, then tap <b>Upload File</b> below.
+                </div>
+              )}
+              {idCamError && !idCamSide && (
+                <div className={`space-y-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 ${compactIdVerification ? 'p-2.5 text-[11px]' : 'p-2.5 text-xs'}`}>
+                  <p>{idCamError}</p>
+                  {idCamFallbackSide && (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openNativeIdCamera(idCamFallbackSide)}
+                        className="min-h-8 rounded border border-amber-400 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                      >
+                        Phone Camera App
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => triggerFileInput(idCamFallbackSide === 'front' ? frontRef.current : backRef.current)}
+                        className="min-h-8 rounded border border-ochre-400 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-800 hover:bg-ochre-50"
+                      >
+                        Upload File
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+              {idCamSide ? (
+                <div className="space-y-2.5 rounded-lg border border-stone-300 bg-stone-50 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-charcoal-900">
+                      Capture {idCamSide === 'front' ? 'Front of ID' : 'Back of ID'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={stopIdCamera}
+                      className="inline-flex min-h-8 items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-200 hover:text-stone-900"
+                    >
+                      <X size={13} aria-hidden="true" />
+                      <span>Cancel</span>
+                    </button>
+                  </div>
+                  <div className="relative aspect-[16/10] w-full overflow-hidden rounded-md bg-stone-900">
+                    <video
+                      ref={idVideoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className="h-full w-full object-cover"
+                    />
+                    <div className="pointer-events-none absolute inset-3 rounded border-2 border-dashed border-white/75" />
+                    {!idCamReady && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-stone-900/70 text-xs font-medium text-white">
+                        Starting camera…
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-center text-[11px] text-stone-600">
+                    Fit the {idCamSide} of your ID inside the box in bright light.
+                  </p>
+                  <div className="flex flex-col gap-2 min-[320px]:flex-row">
+                    <button
+                      type="button"
+                      disabled={!idCamReady || ocrBusy}
+                      onClick={captureIdPhoto}
+                      className={compactIdVerification
+                        ? 'inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-md bg-crimson-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-crimson-800 disabled:opacity-50'
+                        : 'btn-primary flex-1 gap-1.5 py-2 text-xs'}
+                    >
+                      <Camera size={14} aria-hidden="true" />
+                      <span>Capture Photo</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={ocrBusy}
+                      onClick={() => openNativeIdCamera(idCamSide)}
+                      className={compactIdVerification
+                        ? 'inline-flex min-h-10 items-center justify-center gap-1 rounded-md border border-ochre-500 bg-white px-3 py-2 text-xs font-semibold text-stone-700 transition hover:bg-ochre-50 disabled:opacity-50'
+                        : 'btn-outline gap-1.5 py-2 text-xs'}
+                    >
+                      <span>Camera App</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+              <div className="grid grid-cols-1 gap-2.5 min-[300px]:grid-cols-2">
               {/* Front ID */}
               <div className={compactIdVerification
-                ? 'rounded-lg border border-dashed border-stone-300 bg-white p-3 text-center transition hover:border-ochre-500'
+                ? `rounded-lg border ${idFrontPreview ? 'border-solid border-ochre-400 bg-ochre-50/40' : 'border-dashed border-stone-300 bg-white'} p-2.5 text-center transition hover:border-ochre-500`
                 : 'rounded-lg border-2 border-dashed border-brand-300 bg-white p-3 text-center transition hover:border-brand-500'}>
                 {idFrontPreview ? (
                   <div>
-                    <img src={idFrontPreview} alt="ID Front" className={`mx-auto ${compactIdVerification ? 'h-10' : 'h-20'} rounded object-cover`} />
-                    <p className="mt-1 text-[11px] font-semibold text-ochre-800">✓ Front Attached</p>
+                    <img src={idFrontPreview} alt="ID Front" className={`mx-auto w-full rounded border border-stone-200 bg-white object-contain ${compactIdVerification ? 'h-16' : 'h-20'}`} />
+                    <p className="mt-1.5 text-xs font-bold text-ochre-800">✓ Front Ready</p>
                     <button
                       type="button"
-                      className="mt-1 text-[11px] text-stone-400 underline hover:text-red-600"
+                      className="mt-1.5 inline-flex min-h-8 w-full items-center justify-center rounded border border-stone-300 bg-white px-2 py-1 text-[11px] font-semibold text-stone-700 transition hover:border-crimson-600 hover:text-crimson-700"
                       disabled={ocrBusy}
                       onClick={() => {
                         setIdFront(null);
@@ -1903,30 +2255,29 @@ export default function ArtisanRegistrationForm({
                           return Object.keys(next).length ? next : null;
                         });
                         if (frontRef.current) frontRef.current.value = '';
+                        if (frontCameraRef.current) frontCameraRef.current.value = '';
                       }}
                     >
-                      Change
+                      Change Photo
                     </button>
                   </div>
                 ) : (
                   <div>
+                    <p className="text-xs font-bold text-charcoal-900">Front of ID</p>
                     <div className="flex justify-center py-2">
   <svg
     viewBox="0 0 52 40"
-    className={compactIdVerification ? 'h-7 w-[36px]' : 'h-10 w-[52px]'}
+    className={compactIdVerification ? 'h-8 w-[42px]' : 'h-10 w-[52px]'}
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
   >
     <rect width="52" height="38" rx="6" fill="#B0B0B0" />
-
-    {/* Person silhouette */}
     <circle cx="16" cy="13" r="5" fill="white" />
     <path
       d="M7 29C7 23.5 10.5 20 16 20C21.5 20 25 23.5 25 29V31H7V29Z"
       fill="white"
     />
-
-    {/* Information lines */}
     <path
       d="M30 17H44M30 25H44"
       stroke="white"
@@ -1935,42 +2286,45 @@ export default function ArtisanRegistrationForm({
     />
   </svg>
 </div>
-                    <button
-                      type="button"
-                      className={compactIdVerification
-                        ? 'mt-1 w-full rounded border border-ochre-500 px-1 py-1 text-[9px] text-stone-600 transition hover:bg-ochre-50'
-                        : 'btn-outline w-full py-1.5 text-xs'}
-                      disabled={ocrBusy}
-                      onClick={() => frontRef.current?.click()}
-                    >
-                      Upload Front of ID
-                    </button>
+                    <div className="mt-1 flex flex-col gap-1.5">
+                      <button
+                        type="button"
+                        className={compactIdVerification
+                          ? 'inline-flex min-h-9 w-full items-center justify-center gap-1 rounded-md bg-crimson-700 px-2 py-1.5 text-[11px] font-bold text-white transition hover:bg-crimson-800 disabled:opacity-50'
+                          : 'btn-primary w-full gap-1.5 py-1.5 text-xs'}
+                        disabled={ocrBusy || idCamOpening}
+                        onClick={() => void startIdCamera('front')}
+                      >
+                        <Camera size={13} aria-hidden="true" />
+                        Take Photo
+                      </button>
+                      <button
+                        type="button"
+                        className={compactIdVerification
+                          ? 'inline-flex min-h-9 w-full items-center justify-center gap-1 rounded-md border border-ochre-500 bg-white px-2 py-1.5 text-[11px] font-semibold text-charcoal-900 transition hover:bg-ochre-50 disabled:opacity-50'
+                          : 'btn-outline w-full gap-1.5 py-1.5 text-xs'}
+                        disabled={ocrBusy || idCamOpening}
+                        onClick={() => triggerFileInput(frontRef.current)}
+                      >
+                        <ImagePlus size={13} aria-hidden="true" />
+                        Upload File
+                      </button>
+                    </div>
                   </div>
                 )}
-                <input
-                  ref={frontRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleIdUpload(f, 'front');
-                  }}
-                />
               </div>
 
               {/* Back ID */}
               <div className={compactIdVerification
-                ? 'rounded-lg border border-dashed border-stone-300 bg-white p-3 text-center transition hover:border-ochre-500'
+                ? `rounded-lg border ${idBackPreview ? 'border-solid border-ochre-400 bg-ochre-50/40' : 'border-dashed border-stone-300 bg-white'} p-2.5 text-center transition hover:border-ochre-500`
                 : 'rounded-lg border-2 border-dashed border-stone-200 bg-white p-3 text-center transition hover:border-stone-400'}>
                 {idBackPreview ? (
                   <div>
-                    <img src={idBackPreview} alt="ID Back" className={`mx-auto ${compactIdVerification ? 'h-10' : 'h-20'} rounded object-cover`} />
-                    <p className="mt-1 text-[11px] font-semibold text-ochre-800">✓ Back Attached</p>
+                    <img src={idBackPreview} alt="ID Back" className={`mx-auto w-full rounded border border-stone-200 bg-white object-contain ${compactIdVerification ? 'h-16' : 'h-20'}`} />
+                    <p className="mt-1.5 text-xs font-bold text-ochre-800">✓ Back Ready</p>
                     <button
                       type="button"
-                      className="mt-1 text-[11px] text-stone-400 underline hover:text-red-600"
+                      className="mt-1.5 inline-flex min-h-8 w-full items-center justify-center rounded border border-stone-300 bg-white px-2 py-1 text-[11px] font-semibold text-stone-700 transition hover:border-crimson-600 hover:text-crimson-700"
                       disabled={ocrBusy}
                       onClick={() => {
                         setIdBack(null);
@@ -1983,30 +2337,29 @@ export default function ArtisanRegistrationForm({
                           return Object.keys(next).length ? next : null;
                         });
                         if (backRef.current) backRef.current.value = '';
+                        if (backCameraRef.current) backCameraRef.current.value = '';
                       }}
                     >
-                      Change
+                      Change Photo
                     </button>
                   </div>
                 ) : (
                   <div>
+                    <p className="text-xs font-bold text-charcoal-900">Back of ID</p>
                     <div className="flex justify-center py-2">
                       <svg
     viewBox="0 0 52 40"
-    className={compactIdVerification ? 'h-7 w-[36px]' : 'h-10 w-[52px]'}
+    className={compactIdVerification ? 'h-8 w-[42px]' : 'h-10 w-[52px]'}
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
   >
     <rect width="52" height="38" rx="6" fill="#B0B0B0" />
-
-    {/* Person silhouette */}
     <circle cx="16" cy="13" r="5" fill="white" />
     <path
       d="M7 29C7 23.5 10.5 20 16 20C21.5 20 25 23.5 25 29V31H7V29Z"
       fill="white"
     />
-
-    {/* Information lines */}
     <path
       d="M30 17H44M30 25H44"
       stroke="white"
@@ -2014,54 +2367,97 @@ export default function ArtisanRegistrationForm({
       strokeLinecap="round"
     />
   </svg></div>
-                    <button
-                      type="button"
-                      className={compactIdVerification
-                        ? 'mt-1 w-full rounded border border-ochre-500 px-1 py-1 text-[9px] text-stone-600 transition hover:bg-ochre-50'
-                        : 'btn-outline w-full py-1.5 text-xs'}
-                      disabled={ocrBusy}
-                      onClick={() => backRef.current?.click()}
-                    >
-                      Upload Back of ID
-                    </button>
+                    <div className="mt-1 flex flex-col gap-1.5">
+                      <button
+                        type="button"
+                        className={compactIdVerification
+                          ? 'inline-flex min-h-9 w-full items-center justify-center gap-1 rounded-md bg-crimson-700 px-2 py-1.5 text-[11px] font-bold text-white transition hover:bg-crimson-800 disabled:opacity-50'
+                          : 'btn-primary w-full gap-1.5 py-1.5 text-xs'}
+                        disabled={ocrBusy || idCamOpening}
+                        onClick={() => void startIdCamera('back')}
+                      >
+                        <Camera size={13} aria-hidden="true" />
+                        Take Photo
+                      </button>
+                      <button
+                        type="button"
+                        className={compactIdVerification
+                          ? 'inline-flex min-h-9 w-full items-center justify-center gap-1 rounded-md border border-ochre-500 bg-white px-2 py-1.5 text-[11px] font-semibold text-charcoal-900 transition hover:bg-ochre-50 disabled:opacity-50'
+                          : 'btn-outline w-full gap-1.5 py-1.5 text-xs'}
+                        disabled={ocrBusy || idCamOpening}
+                        onClick={() => triggerFileInput(backRef.current)}
+                      >
+                        <ImagePlus size={13} aria-hidden="true" />
+                        Upload File
+                      </button>
+                    </div>
                   </div>
                 )}
-                <input
-                  ref={backRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleIdUpload(f, 'back');
-                  }}
-                />
               </div>
               </div>
+              )}
+              <input
+                ref={frontCameraRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleIdUpload(f, 'front');
+                }}
+              />
+              <input
+                ref={frontRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleIdUpload(f, 'front');
+                }}
+              />
+              <input
+                ref={backCameraRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleIdUpload(f, 'back');
+                }}
+              />
+              <input
+                ref={backRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleIdUpload(f, 'back');
+                }}
+              />
             </div>
 
-            {/* OCR Live Status */}
+            {/* ID Check Status */}
             {ocrBusy && (
-              <div className={`flex items-center gap-2 rounded-lg border border-brand-200 bg-white text-brand-700 ${compactIdVerification ? 'p-1.5 text-[7px]' : 'p-2.5 text-xs'}`}>
+              <div className={`flex items-center gap-2 rounded-lg border border-ochre-300 bg-white text-charcoal-900 ${compactIdVerification ? 'p-2.5 text-[11px]' : 'p-2.5 text-xs'}`}>
                 <LogoLoading compact />
-                <span>{ocrHint || 'Reading ID details on this device…'}</span>
+                <span>{ocrHint || 'Checking your ID details…'}</span>
               </div>
             )}
             {!ocrBusy && ocrHint && (
-              <div className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ochre-200 bg-ochre-50 font-semibold text-ochre-800 ${compactIdVerification ? 'p-1.5 text-[7px]' : 'p-2.5 text-xs'}`}>
-                <p className="min-w-0 flex-1">{ocrHint}</p>
+              <div className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ochre-200 bg-ochre-50 font-medium text-ochre-900 ${compactIdVerification ? 'p-2.5 text-[11px]' : 'p-2.5 text-xs'}`}>
+                <p className="min-w-0 flex-1 leading-snug">{ocrHint}</p>
                 {(idFront || idBack) && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (idFront) await handleIdUpload(idFront, 'front');
-                      if (idBack) await handleIdUpload(idBack, 'back');
-                    }}
-                    className="inline-flex shrink-0 items-center gap-1 rounded border border-ochre-400 bg-white px-2 py-0.5 font-bold text-ochre-900 hover:bg-ochre-100"
+                    onClick={() => void runPendingIdOcr(true)}
+                    className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded border border-ochre-400 bg-white px-2.5 py-1 text-[11px] font-bold text-ochre-900 hover:bg-ochre-100"
                   >
-                    <RefreshCw size={compactIdVerification ? 9 : 12} aria-hidden="true" />
-                    <span>Re-scan</span>
+                    <RefreshCw size={11} aria-hidden="true" />
+                    <span>Re-check ID</span>
                   </button>
                 )}
               </div>
@@ -2071,22 +2467,23 @@ export default function ArtisanRegistrationForm({
 
           {/* Editable Details Form */}
           {step === 'id' && (
-            <div className={compactIdVerification ? 'space-y-2' : 'space-y-3'}>
+            <div className="space-y-2">
               {!compactIdVerification && <p className="text-xs text-stone-500">
-                OCR reads the photo in your browser; the ID image is not sent to an OCR provider. The first use downloads the OCR engine and language data. Review the extracted details, and an admin will verify the ID.
+                We read the ID photo right on your phone without sending it to outside services. Next, check the details we found.
               </p>}
-              {error && <p className={compactIdVerification ? 'rounded border border-red-200 bg-red-50 p-1.5 text-[8px] text-red-700' : 'rounded-lg border border-red-200 bg-red-50 p-2.5 text-sm text-red-600'} role="alert">{error}</p>}
+              {error && <p className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700" role="alert">{error}</p>}
               <button
                 type="button"
                 className={compactIdVerification ? compactWidePrimaryButton : 'btn-primary w-full py-3 font-bold'}
                 disabled={ocrBusy}
-                onClick={() => {
-                  if (blockForMissingFields('Government ID', [
+                onClick={async () => {
+                  if (blockForMissingFields('Your ID', [
                     ...(!form.id_type.trim() ? ['valid ID type'] : []),
-                    ...(!idFront ? ['front of government ID'] : []),
-                    ...(!idBack ? ['back of government ID'] : []),
+                    ...(!idFront ? ['front of your ID'] : []),
+                    ...(!idBack ? ['back of your ID'] : []),
                   ])) return;
-                  const idTypeError = getIdTypeValidationError(form.id_type, cachedOcr);
+                  const latestOcr = await runPendingIdOcr();
+                  const idTypeError = getIdTypeValidationError(form.id_type, latestOcr);
                   if (idTypeError) {
                     setError(idTypeError);
                     return;
@@ -2095,43 +2492,42 @@ export default function ArtisanRegistrationForm({
                   setStep('details');
                 }}
               >
-                {compactIdVerification ? 'Upload' : 'Continue to Applicant Details →'}
+                {ocrBusy ? 'Checking Your ID…' : compactIdVerification ? 'Continue →' : 'Continue to Applicant Details →'}
               </button>
               {compactIdVerification && (
                 <Link href="/artisan/dashboard" className={compactWideOutlineButton}>
-                  Back
+                  Back to Dashboard
                 </Link>
               )}
             </div>
           )}
 
           {step === 'details' && <form noValidate onSubmit={submitDetails}>
-            <div className={`flex border-b border-stone-200 pb-2 ${compactVerification ? 'flex-col items-start gap-1' : 'items-center justify-between'}`}>
-              <h2 className="text-sm font-bold uppercase tracking-wider text-stone-700">
-                Applicant Information
+            <div className="border-b border-stone-200 pb-2.5">
+              <h2 className="text-sm font-bold text-charcoal-900">
+                Check Your Information
               </h2>
-              <span className="text-xs text-stone-400">Review and edit OCR results</span>
+              <p className="mt-1 text-xs leading-snug text-stone-600">
+                Look at each box below and make sure it matches what is printed on your ID. Fix anything that looks wrong.
+              </p>
             </div>
-            <p className="text-xs text-stone-500">
-              Review and correct the details read from your ID. The values you enter here will be saved as your final artisan information.
-            </p>
 
             <div>
-              <label className={labelClass} htmlFor="name">Full Name (as shown on ID)</label>
+              <label className={labelClass} htmlFor="name">Full Name (as written on your ID)</label>
               <input
                 id="name"
                 type="text"
                 required
                 className={inputClass}
-                placeholder="Juan Dela Cruz"
+                placeholder="e.g. Juan Dela Cruz"
                 value={form.name}
                 onChange={(e) => set('name', e.target.value)}
               />
             </div>
 
-            <div className={compactVerification ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-1 gap-3 sm:grid-cols-2'}>
+            <div className={compactVerification ? 'grid grid-cols-1 gap-1' : 'grid grid-cols-1 gap-3 sm:grid-cols-2'}>
               <div>
-                <label className={labelClass} htmlFor="id_number">Government ID Number</label>
+                <label className={labelClass} htmlFor="id_number">ID Number</label>
                 <input
                   id="id_number"
                   type="text"
@@ -2143,7 +2539,7 @@ export default function ArtisanRegistrationForm({
               </div>
 
               <div>
-                <label className={labelClass} htmlFor="dob">Date of Birth (YYYY-MM-DD)</label>
+                <label className={labelClass} htmlFor="dob">Date of Birth</label>
                 <input
                   id="dob"
                   type="date"
@@ -2159,12 +2555,12 @@ export default function ArtisanRegistrationForm({
                   value={form.dob}
                   onChange={(e) => set('dob', e.target.value)}
                 />
-                <p className="mt-1 text-[11px] text-stone-500">Choose a date (YYYY-MM-DD).</p>
+                <p className="mt-1 text-[11px] text-stone-500">Pick your birth month, day, and year.</p>
               </div>
             </div>
 
             <div>
-              <label className={labelClass} htmlFor="id_expiry_date">ID Expiration Date (if shown)</label>
+              <label className={labelClass} htmlFor="id_expiry_date">ID Expiry Date (optional)</label>
               <input
                 id="id_expiry_date"
                 type="date"
@@ -2172,58 +2568,56 @@ export default function ArtisanRegistrationForm({
                 value={form.id_expiry_date}
                 onChange={(e) => set('id_expiry_date', e.target.value)}
               />
-              <p className="mt-1 text-[11px] text-stone-500">Leave blank if your ID has no expiration date. An unreadable or unclear date may require admin review.</p>
+              <p className="mt-1 text-[11px] text-stone-500">Leave blank if your ID does not expire.</p>
             </div>
 
-            <div className={compactVerification ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-1 gap-3 sm:grid-cols-2'}>
+            <div className={compactVerification ? 'grid grid-cols-1 gap-1' : 'grid grid-cols-1 gap-3 sm:grid-cols-2'}>
               <div>
-                <label className={labelClass} htmlFor="email">Email Address </label>
+                <label className={labelClass} htmlFor="email">Email Address (from account)</label>
                 <input
                   id="email"
                   type="email"
                   required
                   readOnly
-                  className={inputClass}
+                  className={`${inputClass} bg-stone-50 text-stone-600`}
                   placeholder="artisan@example.com"
                   value={form.email}
                 />
               </div>
-            </div>
 
-            <div className={compactVerification ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-1 gap-3 sm:grid-cols-2'}>
               <div>
-                <label className={labelClass} htmlFor="phone">Mobile Number (09XX…)</label>
+                <label className={labelClass} htmlFor="phone">Mobile Number (from account)</label>
                 <input
                   id="phone"
                   type="tel"
                   readOnly
-                  className={inputClass}
+                  className={`${inputClass} bg-stone-50 text-stone-600`}
                   placeholder="09171234567"
                   value={form.phone}
                 />
               </div>
-
-              <div>
-                <label className={labelClass} htmlFor="location">Address shown on ID</label>
-                <input
-                  id="location"
-                  type="text"
-                  className={inputClass}
-                  placeholder="Enter the address as printed on your ID"
-                  value={form.location}
-                  onChange={(e) => set('location', e.target.value)}
-                />
-              </div>
             </div>
 
-            {error && <p className={`mt-4 rounded-lg border border-red-200 bg-red-50 text-red-600 ${compactVerification ? 'p-2 text-xs' : 'p-2.5 text-sm'}`} role="alert">{error}</p>}
+            <div>
+              <label className={labelClass} htmlFor="location">Home Address (as shown on your ID)</label>
+              <input
+                id="location"
+                type="text"
+                className={inputClass}
+                placeholder="Barangay, Town/Municipality, Province"
+                value={form.location}
+                onChange={(e) => set('location', e.target.value)}
+              />
+            </div>
+
+            {error && <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700" role="alert">{error}</p>}
 
             <div className="mt-4 grid grid-cols-1 gap-2">
               <button className={compactVerification ? compactWidePrimaryButton : 'btn-primary py-3 font-bold'} disabled={busy} type="submit">
-                {busy ? 'Validating details…' : 'Continue to Liveness & Face →'}
+                {busy ? 'Checking information…' : 'Continue to Face Check →'}
               </button>
               <button type="button" className={compactVerification ? compactWideOutlineButton : 'btn-outline py-3 font-bold'} disabled={busy} onClick={() => setStep('id')}>
-                ← Back to ID Validation
+                ← Back to Your ID
               </button>
             </div>
           </form>}
@@ -2234,14 +2628,14 @@ export default function ArtisanRegistrationForm({
         <form
           onSubmit={finalSubmit}
           className={compactVerification
-            ? 'mt-0 space-y-4 rounded-b-[18px] border-x border-b border-t-0 border-stone-300 bg-white p-6 shadow-sm'
+            ? 'mt-0 space-y-4 bg-white px-4 pb-6 pt-4 sm:rounded-b-[18px] sm:border-x sm:border-b sm:border-t-0 sm:border-stone-300 sm:pb-5'
             : 'card mt-6 space-y-6 p-6'}
         >
           {draftRestored && compactVerification && (
-            <div className="flex items-start gap-2 rounded-lg border border-ochre-200 bg-ochre-50 px-3 py-2 text-[9px] leading-snug text-ochre-900">
-              <Info size={14} className="mt-0.5 shrink-0 text-ochre-700" aria-hidden="true" />
+            <div className="flex items-start gap-2 rounded-lg border border-ochre-200 bg-ochre-50 px-3 py-2.5 text-[11px] leading-snug text-ochre-900">
+              <Info size={16} className="mt-0.5 shrink-0 text-ochre-700" aria-hidden="true" />
               <p className="min-w-0 flex-1">
-                <b>Draft restored.</b> Your saved details and ID photos are ready. Selfies are not saved, so recapture yours during face verification.
+                <b>Saved progress restored.</b> Your details and ID photos are ready. Please take your selfie here.
               </p>
               <button
                 type="button"
@@ -2252,38 +2646,36 @@ export default function ArtisanRegistrationForm({
               </button>
             </div>
           )}
-          {error && <p className={`rounded-lg border border-red-200 bg-red-50 text-red-600 ${compactVerification ? 'p-2 text-xs' : 'p-2.5 text-sm'}`} role="alert">{error}</p>}
+          {error && <p className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700" role="alert">{error}</p>}
 
           {step === 'face' && (
             <>
           {/* ID Summary Check */}
           <div>
-            <div className="flex items-center justify-between">
-              <h2 className="font-semibold text-stone-800">1. Government ID Verification</h2>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-stone-200 bg-stone-50/50 p-2 text-center">
+            <h2 className="text-xs font-bold text-charcoal-900">Your ID Photos</h2>
+            <div className="mt-2 grid grid-cols-2 gap-2.5">
+              <div className="rounded-lg border border-stone-200 bg-stone-50/60 p-2 text-center">
                 {idFrontPreview ? (
                   <div>
-                    <img src={idFrontPreview} alt="ID Front" className="mx-auto h-20 rounded object-cover" />
-                    <p className="mt-1 text-xs text-ochre-800 font-semibold">✓ Front ID attached</p>
+                    <img src={idFrontPreview} alt="ID Front" className="mx-auto h-14 w-full rounded bg-white object-contain" />
+                    <p className="mt-1 text-[11px] font-semibold text-ochre-800">✓ Front ready</p>
                   </div>
                 ) : (
-                  <button type="button" className={`${compactVerification ? compactWideOutlineButton : 'btn-outline w-full py-2 text-xs'} mt-4`} onClick={() => setStep('details')}>
-                    Upload Front of ID
+                  <button type="button" className={`${compactVerification ? compactWideOutlineButton : 'btn-outline w-full py-2 text-xs'}`} onClick={() => setStep('id')}>
+                    Add Front ID
                   </button>
                 )}
               </div>
 
-              <div className="rounded-xl border border-stone-200 bg-stone-50/50 p-2 text-center">
+              <div className="rounded-lg border border-stone-200 bg-stone-50/60 p-2 text-center">
                 {idBackPreview ? (
                   <div>
-                    <img src={idBackPreview} alt="ID Back" className="mx-auto h-20 rounded object-cover" />
-                    <p className="mt-1 text-xs text-ochre-800 font-semibold">✓ Back ID attached</p>
+                    <img src={idBackPreview} alt="ID Back" className="mx-auto h-14 w-full rounded bg-white object-contain" />
+                    <p className="mt-1 text-[11px] font-semibold text-ochre-800">✓ Back ready</p>
                   </div>
                 ) : (
-                  <button type="button" className={`${compactVerification ? compactWideOutlineButton : 'btn-outline w-full py-2 text-xs'} mt-4`} onClick={() => setStep('details')}>
-                    Upload Back of ID
+                  <button type="button" className={`${compactVerification ? compactWideOutlineButton : 'btn-outline w-full py-2 text-xs'}`} onClick={() => setStep('id')}>
+                    Add Back ID
                   </button>
                 )}
               </div>
@@ -2291,89 +2683,93 @@ export default function ArtisanRegistrationForm({
           </div>
 
           {/* Live Selfie */}
-          <div className="border-t border-stone-200 pt-5">
-            <h2 className="font-semibold text-stone-800">Stage 4: Liveness &amp; Facial Verification</h2>
-            <p className="mt-1 text-xs text-stone-500">
-              MediaPipe Face Mesh runs in your browser and asks you to blink twice and turn your head both ways. The live stream and landmarks stay in your browser. The captured selfie is sent temporarily for face-to-ID comparison and is not saved; if checks pass, an encrypted numerical face template may be retained for duplicate detection. Challenge-based liveness is a screening aid, not a guarantee against spoofing.
+          <div className="border-t border-stone-200 pt-4">
+            <h2 className="text-sm font-bold text-charcoal-900">Quick Face Photo Check</h2>
+            <p className="mt-1 text-xs leading-snug text-stone-600">
+              Look at the camera and follow the two simple steps shown (blink twice and turn your head slowly). Your selfie is only used to match your ID and is <b>not saved</b>.
             </p>
+            <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-ochre-900">
+              <span className="rounded-full bg-ochre-50 px-2.5 py-0.5 font-medium">Find a bright spot</span>
+              <span className="rounded-full bg-ochre-50 px-2.5 py-0.5 font-medium">Remove hat or sunglasses</span>
+            </div>
 
-            <div className="mt-3 rounded-xl border-2 border-dashed border-stone-200 p-4 text-center">
+            <div className="mt-3 rounded-xl border-2 border-dashed border-stone-200 p-3 text-center">
               {selfie ? (
-                <div className="space-y-3">
-                  <div className="mx-auto flex min-h-24 max-w-sm items-center justify-center gap-3 rounded-xl border border-ochre-200 bg-ochre-50 px-4 py-3 text-left">
-                    <Fingerprint size={28} className="shrink-0 text-ochre-700" aria-hidden="true" />
+                <div className="space-y-2.5">
+                  <div className="mx-auto flex items-center gap-2.5 rounded-xl border border-ochre-200 bg-ochre-50 px-3 py-2.5 text-left">
+                    <Fingerprint size={24} className="shrink-0 text-ochre-700" aria-hidden="true" />
                     <div>
-                      <p className="text-xs font-semibold text-charcoal-900">Selfie captured for temporary comparison</p>
-                      <p className="mt-1 text-[10px] leading-snug text-stone-600">The photo is not retained. Only an encrypted numeric face template may be stored when verification succeeds.</p>
+                      <p className="text-xs font-bold text-charcoal-900">Selfie taken</p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-stone-600">Your selfie photo will not be kept after checking.</p>
                     </div>
                   </div>
 
-                  <div className={`mx-auto max-w-sm rounded-xl border p-3 text-xs text-left ${livenessStatus === 'passed' ? 'border-ochre-300 bg-ochre-50 text-ochre-900' : 'border-stone-200 bg-stone-50 text-stone-700'}`}>
-                    <p className="font-semibold">{livenessStatus === 'passed' ? 'Active liveness challenges passed' : 'Liveness requires manual review'}</p>
-                    <p className="mt-1">{livenessMessage || (livenessStatus === 'passed' ? 'Blink and head-turn challenges were completed.' : 'No live challenge result was recorded.')}</p>
+                  <div className={`mx-auto rounded-xl border p-2.5 text-xs text-left ${livenessStatus === 'passed' ? 'border-ochre-300 bg-ochre-50 text-ochre-900' : 'border-stone-200 bg-stone-50 text-stone-700'}`}>
+                    <p className="font-bold">{livenessStatus === 'passed' ? '✓ Face movement check passed' : 'Staff will review this check'}</p>
+                    <p className="mt-0.5 text-[11px]">{livenessMessage || (livenessStatus === 'passed' ? 'You completed the camera steps.' : 'No live camera steps were completed.')}</p>
                   </div>
 
 {/* Status Badge */}
-<div className="mx-auto max-w-sm rounded-xl text-xs text-left">
+<div className="mx-auto rounded-xl text-xs text-left">
 
   {faceResult === 'matching' && (
-    <div className="flex items-center gap-2.5 text-primary-700 bg-primary-50 border border-primary-200 p-3 rounded-xl">
-      <span>{faceMessage || 'Matching with ID photo…'}</span>
+    <div className="flex items-center gap-2.5 rounded-xl border border-ochre-200 bg-ochre-50 p-3 text-charcoal-900">
+      <span>Comparing your selfie with your ID photo…</span>
     </div>
   )}
 
   {faceResult === 'match' && (
-    <div className="flex items-start gap-2.5 text-charcoal-900 bg-ochre-50 border border-ochre-300 p-3 rounded-xl">
+    <div className="flex items-start gap-2.5 rounded-xl border border-ochre-300 bg-ochre-50 p-3 text-charcoal-900">
       <CheckCircle2 size={18} className="shrink-0 text-ochre-700" />
       <div>
-        <p className="font-semibold">Face matched your ID!</p>
-        <p className="text-[11px] text-ochre-800 mt-0.5">
-          {faceMessage || 'Biometric verification passed successfully.'}
+        <p className="font-bold">Face matches your ID!</p>
+        <p className="mt-0.5 text-[11px] text-ochre-800">
+          You may continue to the last step.
         </p>
       </div>
     </div>
   )}
 
   {faceResult === 'mismatch' && (
-    <div className="flex items-start gap-2.5 text-charcoal-900 bg-ochre-50 border border-ochre-300 p-3 rounded-xl">
+    <div className="flex items-start gap-2.5 rounded-xl border border-ochre-300 bg-ochre-50 p-3 text-charcoal-900">
       <AlertTriangle size={18} className="shrink-0 text-ochre-700" />
       <div>
-        <p className="font-semibold">Face match score below threshold</p>
-        <p className="text-[11px] text-ochre-800 mt-0.5">
-          {faceMessage || 'Retake the selfie or upload the correct ID before continuing.'}
+        <p className="font-bold">Photo did not closely match your ID</p>
+        <p className="mt-0.5 text-[11px] text-ochre-800">
+          Tap Retake selfie in brighter light, or make sure the right ID photo is attached.
         </p>
       </div>
     </div>
   )}
 
   {faceResult === 'no_face' && (
-    <div className="flex items-start gap-2.5 text-charcoal-900 bg-ochre-50 border border-ochre-300 p-3 rounded-xl">
+    <div className="flex items-start gap-2.5 rounded-xl border border-ochre-300 bg-ochre-50 p-3 text-charcoal-900">
       <UserRound size={18} className="shrink-0 text-ochre-700" />
       <div>
-        <p className="font-semibold">No face detected</p>
-        <p className="text-[11px] text-ochre-800 mt-0.5">
-          {faceMessage || 'Please retake with your face clearly centered in good lighting.'}
+        <p className="font-bold">Face not clear</p>
+        <p className="mt-0.5 text-[11px] text-ochre-800">
+          Please tap Retake selfie and look straight at the camera in bright light.
         </p>
       </div>
     </div>
   )}
 
   {faceResult === 'manual_review' && (
-    <div className="flex items-start gap-2.5 text-stone-700 bg-stone-100 border border-stone-200 p-3 rounded-xl">
+    <div className="flex items-start gap-2.5 rounded-xl border border-stone-200 bg-stone-100 p-3 text-stone-700">
       <Info size={18} className="shrink-0 text-stone-500" />
       <div>
-        <p className="font-semibold">Pending Admin Review</p>
-        <p className="text-[11px] text-stone-600 mt-0.5">
-          {faceMessage || 'The selfie is not saved. An admin will review your ID and application documents.'}
+        <p className="font-bold">Ready for Staff Check</p>
+        <p className="mt-0.5 text-[11px] text-stone-600">
+          Our team will check your ID and details manually.
         </p>
       </div>
     </div>
   )}
 
   {faceResult === 'idle' && (
-    <div className="flex items-center justify-center gap-1.5 text-ochre-800 font-semibold py-1">
+    <div className="flex items-center justify-center gap-1.5 py-1 font-semibold text-ochre-800">
       <CheckCircle2 size={15} />
-      <span>{faceMessage || 'Selfie captured'}</span>
+      <span>{faceMessage || 'Selfie ready'}</span>
     </div>
   )}
 
@@ -2382,7 +2778,7 @@ export default function ArtisanRegistrationForm({
 
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1.5 text-xs text-stone-500 hover:text-stone-800 font-medium underline"
+                    className="inline-flex min-h-8 items-center gap-1.5 text-xs font-semibold text-crimson-700 underline hover:text-crimson-800"
                     onClick={() => {
                       setSelfie(null);
                       setFaceResult('idle');
@@ -2398,7 +2794,7 @@ export default function ArtisanRegistrationForm({
                 </div>
               ) : camOn ? (
                 <div className="flex flex-col items-center">
-                  <div className="relative w-full max-w-sm aspect-[3/4] sm:aspect-[4/3] rounded-2xl overflow-hidden bg-stone-900 shadow-lg border border-stone-700">
+                  <div className={`relative w-full aspect-[3/4] overflow-hidden rounded-2xl border border-stone-700 bg-stone-900 shadow-lg ${compactVerification ? '' : 'max-w-sm'}`}>
                     <video
                       ref={videoRef}
                       autoPlay
@@ -2412,136 +2808,105 @@ export default function ArtisanRegistrationForm({
                     <canvas ref={canvasRef} className="hidden" />
 
                     {/* Face oval alignment guide */}
-                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-4">
-                      <div className="w-40 h-52 sm:w-44 sm:h-56 rounded-[50%] border-2 border-dashed border-white/70 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
-                      <span className="mt-2 text-[11px] font-medium text-white/90 bg-black/60 px-2.5 py-1 rounded-full backdrop-blur-sm">
-                        {livenessMessage || 'Center your face to begin.'}
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-12 pt-2">
+                      <div className="aspect-[3/4] w-[72%] shrink-0 rounded-[50%] border-2 border-dashed border-white/85 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+                    </div>
+                    <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center">
+                      <span className="rounded-full bg-black/75 px-3 py-1 text-center text-xs font-semibold text-white backdrop-blur-sm">
+                        {livenessMessage || 'Keep your face inside the oval.'}
                       </span>
                     </div>
 
                     {/* Camera starting / loading indicator */}
                     {!camReady && (
                       <div className="absolute inset-0 bg-stone-900/90 flex flex-col items-center justify-center gap-2 text-white">
-                        <p className="text-xs font-medium">Starting camera feed…</p>
+                        <p className="text-xs font-medium">Opening camera…</p>
                       </div>
                     )}
                   </div>
 
-                  <div aria-live="polite" className="mt-3 mx-auto max-w-sm rounded-xl border border-stone-200 bg-white p-3 text-left text-xs text-stone-700">
-                    <p className="font-semibold">
-                      {livenessStatus === 'loading' ? 'Loading on-device liveness model…'
-                        : livenessStatus === 'passed' ? 'Liveness check passed'
-                          : livenessStatus === 'unavailable' ? 'Liveness check unavailable'
-                            : livenessStatus === 'idle' ? 'Waiting for camera feed…'
-                              : `Liveness challenges: ${livenessCompleted.length}/${livenessChallengeOrder.length || 2}`}
+                  <div aria-live="polite" className="mt-3 w-full rounded-xl border border-stone-200 bg-white p-3 text-left text-xs text-stone-700">
+                    <p className="font-bold text-charcoal-900">
+                      {livenessStatus === 'loading' ? 'Preparing face check…'
+                        : livenessStatus === 'passed' ? '✓ Face steps finished! Tap Take Selfie Now'
+                          : livenessStatus === 'unavailable' ? 'Take a selfie for staff review'
+                            : livenessStatus === 'idle' ? 'Waiting for camera…'
+                              : `Step ${livenessCompleted.length} of ${livenessChallengeOrder.length || 2} completed`}
                     </p>
-                    <p className="mt-1">{livenessMessage || 'Keep one face centered in the oval.'}</p>
+                    <p className="mt-1 text-[11px] text-stone-600">{livenessMessage || 'Keep your face centered inside the oval.'}</p>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                  <div className="mt-3 flex w-full flex-col gap-2">
   <button
     type="button"
     disabled={!camReady || (livenessStatus !== 'passed' && livenessStatus !== 'unavailable')}
     className={compactVerification
-      ? `${compactPrimaryButton} shadow-sm`
+      ? `${compactWidePrimaryButton} shadow-sm`
       : 'btn-primary flex items-center gap-2 px-4 py-2 text-xs shadow-sm disabled:cursor-not-allowed disabled:opacity-50'}
     onClick={() => captureSelfie(Boolean(idFront))}
   >
     <Camera size={15} />
-    {livenessStatus === 'unavailable' ? 'Capture for Manual Review' : 'Capture Live Selfie'}
+    {livenessStatus === 'unavailable' ? 'Take Selfie for Staff Review' : 'Take Selfie Now'}
   </button>
 
+  <div className="grid grid-cols-2 gap-2">
   <button
     type="button"
     className={compactVerification
-      ? compactOutlineButton
+      ? compactWideOutlineButton
       : 'btn-outline flex items-center gap-2 px-3 py-2 text-xs'}
     onClick={flipCamera}
-    title="Flip camera"
+    title="Switch camera"
   >
     <RefreshCw size={14} />
-    Flip
+    Switch Camera
   </button>
 
   <button
     type="button"
     className={compactVerification
-      ? compactOutlineButton
+      ? compactWideOutlineButton
       : 'btn-outline flex items-center gap-2 px-3 py-2 text-xs text-stone-500 hover:text-stone-800'}
     onClick={stopCamera}
   >
     <X size={14} />
     Cancel
   </button>
+  </div>
 </div>
                 </div>
               ) : (
-                <div className="py-4">
-                  <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-stone-100">
+                <div className="py-3">
+                  <div className="mx-auto mb-2.5 flex h-14 w-14 items-center justify-center rounded-full bg-ochre-50">
   <UserRound
-    size={30}
-    strokeWidth={1.5}
-    className="text-stone-400"
+    size={28}
+    strokeWidth={1.6}
+    className="text-crimson-700"
   />
 </div>
-                  <p className="text-xs text-stone-600 font-medium mb-3">
-                    Complete the live camera challenges, or upload a photo for temporary face comparison if your camera is unavailable. The selfie image will not be saved.
+                  <p className="mb-3 text-xs leading-snug text-stone-600">
+                    Tap <b>Open Front Camera</b> below to take a live selfie.
                   </p>
 
                   {cameraError && (
-                    <div className="mx-auto mb-3 max-w-sm rounded-xl border border-ochre-300 bg-ochre-50 p-2.5 text-xs text-charcoal-900 text-left flex items-start gap-2">
-                      <span className="text-sm shrink-0">⚠️</span>
+                    <div className="mx-auto mb-3 flex items-start gap-2 rounded-xl border border-ochre-300 bg-ochre-50 p-2.5 text-left text-xs text-charcoal-900">
+                      <span className="shrink-0 text-sm">⚠️</span>
                       <p className="leading-snug text-ochre-900">{cameraError}</p>
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center justify-center gap-2">
+                  <div className="grid grid-cols-1 gap-2">
   <button
     type="button"
     className={compactVerification
-      ? `${compactPrimaryButton} shadow-sm`
+      ? `${compactWidePrimaryButton} shadow-sm`
       : 'btn-primary flex items-center gap-2 px-4 py-2 text-xs shadow-sm'}
     onClick={() => void startCamera()}
   >
     <Camera size={15} />
-    Open Camera
-  </button>
-
-  <button
-    type="button"
-    className={compactVerification
-      ? compactOutlineButton
-      : 'btn-outline flex items-center gap-2 px-3 py-2 text-xs'}
-    onClick={() => selfieFileRef.current?.click()}
-  >
-    <ImagePlus size={15} />
-    Upload File
+    Open Front Camera
   </button>
 </div>
-                  <input
-                    ref={selfieFileRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (f) {
-                        const compressed = await compressImage(f, 800, 800, 0.85);
-                        setSelfie(compressed);
-                        setLivenessStatus('manual_review');
-                        setLivenessChallengeOrder([]);
-                        setLivenessCompleted([]);
-                        setLivenessMessage('Photo upload does not prove liveness. An admin will review your ID and application documents; the selfie image is not saved.');
-                        if (idFront) {
-                          await triggerFaceMatch(compressed);
-                        } else {
-                          setFaceResult('idle');
-                          setFaceMessage('✓ Photo ready for temporary comparison. (Attach ID front to compare faces.)');
-                        }
-                      }
-                      e.target.value = '';
-                    }}
-                  />
                 </div>
               )}
             </div>
@@ -2552,19 +2917,19 @@ export default function ArtisanRegistrationForm({
               className={compactVerification ? compactWidePrimaryButton : 'btn-primary py-3 font-bold'}
               disabled={faceResult === 'matching'}
               onClick={() => {
-                if (blockForMissingFields('Liveness & Face Verification', [
+                if (blockForMissingFields('Face Photo Check', [
                   ...(!selfie ? ['selfie photo'] : []),
                 ])) return;
                 if (faceResult === 'mismatch') {
-                  setError('The selfie does not match the face on your ID. Retake the selfie or upload the correct ID before continuing.');
+                  setError('Your selfie did not closely match your ID photo. Please retake your selfie in bright light, or go back and upload a clearer ID photo.');
                   return;
                 }
                 if (faceResult === 'no_face') {
-                  setError('A face could not be detected clearly in the selfie or ID photo. Retake the selfie or upload a clearer ID photo before continuing.');
+                  setError('No face could be seen clearly. Please look straight at the camera in bright light and retake your selfie.');
                   return;
                 }
                 if (faceResult !== 'match' && faceResult !== 'manual_review') {
-                  setError('Complete the face comparison before continuing. If automatic comparison is unavailable, the application can be sent for admin review.');
+                  setError('Please wait for the face check to finish before continuing.');
                   return;
                 }
                 stopCamera();
@@ -2572,10 +2937,10 @@ export default function ArtisanRegistrationForm({
                 setStep('credentials');
               }}
             >
-              Continue to Affiliation &amp; Craft →
+              Continue to Community &amp; Crafts →
             </button>
             <button type="button" className={compactVerification ? compactWideOutlineButton : 'btn-outline py-3 font-bold'} onClick={() => { stopCamera(); setStep('details'); }}>
-              ← Back to Applicant Details
+              ← Back to Your Information
             </button>
           </div>
             </>
@@ -2583,56 +2948,93 @@ export default function ArtisanRegistrationForm({
 
           {step === 'credentials' && (
             <>
-          <section className="space-y-4">
-            <h2 className="font-semibold text-stone-800">Stage 5: Indigenous Affiliation &amp; Craft Credentials</h2>
-            <p className="text-xs text-stone-500">
-              Provide your community affiliation, required supporting evidence, and craft credentials. Missing information must be completed before submission.
-            </p>
+          <section className="space-y-3">
+            <div className="border-b border-stone-200 pb-2.5">
+              <h2 className="text-sm font-bold text-charcoal-900">Your Community &amp; Craft Work</h2>
+              <p className="mt-1 text-xs leading-snug text-stone-600">
+                Tell buyers about your Indigenous community and the handmade crafts you create.
+              </p>
+            </div>
             <div>
-              <label className={labelClass} htmlFor="indigenous_affiliation">Indigenous community / affiliation</label>
+              <label className={labelClass} htmlFor="indigenous_affiliation">Indigenous Community / Tribe *</label>
               <input
                 id="indigenous_affiliation"
                 type="text"
                 maxLength={200}
                 className={inputClass}
-                placeholder="Community or affiliation name"
+                placeholder="e.g. Manobo, Higaonon, Banwaon"
                 value={form.indigenous_affiliation}
                 onChange={(e) => set('indigenous_affiliation', e.target.value)}
               />
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {['Manobo', 'Higaonon', 'Banwaon', 'Talaandig', 'Mamanwa'].map((group) => (
+                  <button
+                    key={group}
+                    type="button"
+                    onClick={() => set('indigenous_affiliation', group)}
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                      form.indigenous_affiliation.trim().toLowerCase() === group.toLowerCase()
+                        ? 'border-crimson-700 bg-crimson-700 text-white'
+                        : 'border-stone-300 bg-stone-50 text-stone-700 hover:border-ochre-500 hover:bg-ochre-50'
+                    }`}
+                  >
+                    {group}
+                  </button>
+                ))}
+              </div>
             </div>
             <div>
-              <label className={labelClass} htmlFor="craft_type">Craft specialization</label>
+              <label className={labelClass} htmlFor="craft_type">Craft You Make *</label>
               <input
                 id="craft_type"
                 type="text"
                 maxLength={100}
                 className={inputClass}
-                placeholder="Traditional Uway Basket Weaving"
+                placeholder="e.g. Traditional Uway Basket Weaving"
                 value={form.craft_type}
                 onChange={(e) => set('craft_type', e.target.value)}
               />
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {['Basket Weaving', 'Beadwork & Jewelry', 'Handloom Weaving', 'Bamboo & Rattan', 'Wood Carving'].map((craft) => (
+                  <button
+                    key={craft}
+                    type="button"
+                    onClick={() => set('craft_type', craft)}
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                      form.craft_type.trim().toLowerCase() === craft.toLowerCase()
+                        ? 'border-crimson-700 bg-crimson-700 text-white'
+                        : 'border-stone-300 bg-stone-50 text-stone-700 hover:border-ochre-500 hover:bg-ochre-50'
+                    }`}
+                  >
+                    {craft}
+                  </button>
+                ))}
+              </div>
             </div>
             <div>
-              <label className={labelClass} htmlFor="business_name">Shop / workshop name</label>
+              <label className={labelClass} htmlFor="business_name">Shop or Group Name *</label>
               <input
                 id="business_name"
                 type="text"
                 maxLength={100}
                 className={inputClass}
-                placeholder="Simulao Indigenous Crafts"
+                placeholder="e.g. Simulao Indigenous Crafts"
                 value={form.business_name}
                 onChange={(e) => set('business_name', e.target.value)}
               />
+              <p className="mt-1 text-[11px] text-stone-500">This name appears on your Cultural Marketplace shop.</p>
             </div>
-            <div>
-              <p className={labelClass}>Affiliation supporting document (required)</p>
-              <p className="mb-2 text-xs text-stone-500">Upload an image of a supporting document for admin review.</p>
+            <div className="rounded-xl border border-stone-200 bg-stone-50/60 p-3">
+              <p className="text-xs font-bold text-charcoal-900">Community Proof Document *</p>
+              <p className="mt-1 mb-2.5 text-[11px] leading-snug text-stone-600">
+                Add a photo of your Tribal Endorsement, Barangay Certificate, or NCIP Certificate.
+              </p>
               {affiliationProofPreview ? (
                 <div className="flex items-center gap-3">
-                  <img src={affiliationProofPreview} alt="Affiliation evidence preview" className="h-20 rounded object-cover" />
+                  <img src={affiliationProofPreview} alt="Affiliation evidence preview" className="h-20 rounded border border-stone-200 bg-white object-cover" />
                   <button
                     type="button"
-                    className="text-xs text-stone-500 underline hover:text-red-600"
+                    className="min-h-8 rounded border border-stone-300 bg-white px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
                     onClick={() => {
                       setAffiliationProof(null);
                       setAffiliationProofPreview('');
@@ -2646,21 +3048,21 @@ export default function ArtisanRegistrationForm({
                 <button
                   type="button"
                   className={compactVerification ? compactWideOutlineButton : 'btn-outline w-full py-2 text-xs'}
-                  onClick={() => affiliationProofRef.current?.click()}
+                  onClick={() => triggerFileInput(affiliationProofRef.current)}
                 >
-                  Upload affiliation evidence
+                  <ImagePlus size={14} aria-hidden="true" />
+                  Choose Proof Photo
                 </button>
               )}
               <input
                 ref={affiliationProofRef}
                 type="file"
                 accept="image/*"
-                capture="environment"
                 className="hidden"
                 onChange={async (e) => {
                   const file = e.target.files?.[0];
                   if (file) {
-                    const compressed = await compressImage(file, 1200, 1200, 0.8);
+                    const compressed = await compressImage(file, 1024, 1024, 0.78);
                     setAffiliationProof(compressed);
                     setAffiliationProofPreview(await fileToDataUrl(compressed));
                   }
@@ -2673,27 +3075,36 @@ export default function ArtisanRegistrationForm({
 
           {step === 'credentials' && (
             <>
-          <div className="border-t border-stone-200 pt-5">
-            <h3 className="font-semibold text-stone-800">Product sample photos</h3>
-            <p className="mt-1 text-xs text-stone-500">
-              Upload at least two distinct product sample photos. You can select multiple photos in one field.
+          <div className="border-t border-stone-200 pt-4">
+            <h3 className="text-xs font-bold text-charcoal-900">Photos of Your Finished Crafts *</h3>
+            <p className="mt-1 text-[11px] leading-snug text-stone-600">
+              Add at least <b>2 photos</b> of handmade items you created yourself.
             </p>
 
-            <div className="mt-3">
-              <div className="rounded-xl border-2 border-dashed border-stone-200 p-3">
-                <div className="flex items-center gap-2">
-                  <ImagePlus size={20} className="text-ochre-700" aria-hidden="true" />
-                  <p className="text-sm font-semibold text-stone-700">Product sample photos *</p>
+            <div className="mt-2.5">
+              <div className="rounded-xl border-2 border-dashed border-stone-300 bg-white p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ImagePlus size={18} className="text-ochre-700" aria-hidden="true" />
+                    <p className="text-xs font-bold text-charcoal-900">Craft Sample Photos</p>
+                  </div>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                    productSamples.length >= 2
+                      ? 'bg-ochre-100 text-ochre-900'
+                      : 'bg-stone-100 text-stone-600'
+                  }`}>
+                    {productSamples.length} / 2 added
+                  </span>
                 </div>
-                <p className="mt-1 text-xs text-stone-500">Choose at least 2 different photos. Add more photos using this same field.</p>
                 <button
                   type="button"
                   className={compactVerification
-                    ? 'mt-3 inline-flex w-full items-center justify-center rounded border border-stone-300 bg-white px-2 py-2 text-xs text-stone-600 transition hover:border-ochre-500 hover:bg-ochre-50'
+                    ? `${compactWideOutlineButton} mt-2.5`
                     : 'btn-outline mt-3 w-full'}
-                  onClick={() => productSamplesRef.current?.click()}
+                  onClick={() => triggerFileInput(productSamplesRef.current)}
                 >
-                  Add product sample photos
+                  <ImagePlus size={14} aria-hidden="true" />
+                  Add Craft Photos
                 </button>
                 <input
                   ref={productSamplesRef}
@@ -2708,7 +3119,7 @@ export default function ArtisanRegistrationForm({
                     if (photos.length !== selected.length) setError('All product samples must be photos.');
                     if (photos.length === 0) return;
                     const additions = await Promise.all(photos.map(async (file) => {
-                      const compressed = await compressImage(file, 1200, 1200, 0.8);
+                      const compressed = await compressImage(file, 1024, 1024, 0.78);
                       return { file: compressed, preview: await fileToDataUrl(compressed) };
                     }));
                     setProductSamples((current) => [...current, ...additions.map(({ file }) => file)]);
@@ -2723,7 +3134,7 @@ export default function ArtisanRegistrationForm({
                         <p className="mt-1 truncate text-[10px] text-stone-500">{productSamples[index]?.name}</p>
                         <button
                           type="button"
-                          className="mt-1 text-[11px] text-stone-400 underline hover:text-red-600"
+                          className="mt-1 text-[11px] font-semibold text-red-700 underline"
                           onClick={() => {
                             setProductSamples((current) => current.filter((_, sampleIndex) => sampleIndex !== index));
                             setProductSamplePreviews((current) => current.filter((_, sampleIndex) => sampleIndex !== index));
@@ -2735,8 +3146,10 @@ export default function ArtisanRegistrationForm({
                     ))}
                   </div>
                 )}
-                <p className="mt-2 text-xs text-stone-500" aria-live="polite">
-                  {productSamples.length} photo{productSamples.length === 1 ? '' : 's'} selected; at least 2 required.
+                <p className="mt-2 text-[11px] text-stone-600" aria-live="polite">
+                  {productSamples.length >= 2
+                    ? '✓ Enough craft photos added. You can add more or send your application below.'
+                    : `Please add ${2 - productSamples.length} more craft photo${2 - productSamples.length === 1 ? '' : 's'}.`}
                 </p>
               </div>
 
@@ -2752,14 +3165,14 @@ export default function ArtisanRegistrationForm({
                 disabled={busy}
                 type="submit"
               >
-                {busy ? 'Submitting application… ' : 'Submit Verification →'}
+                {busy ? 'Sending application…' : 'Send My Application →'}
               </button>
               <button type="button" className={compactVerification ? compactWideOutlineButton : 'btn-outline py-3 font-bold'} disabled={busy} onClick={() => setStep('face')}>
-                ← Back to Liveness &amp; Face
+                ← Back to Face Check
               </button>
             </div>
-            <p className="mt-2 text-center text-xs text-stone-400">
-              All 13 checks are evaluated automatically. Any failed or uncertain check is sent to an admin for manual review.
+            <p className="mt-2.5 text-center text-[11px] leading-snug text-stone-500">
+              Our team will review your application so you can start selling your crafts.
             </p>
           </div>
             </>
