@@ -30,7 +30,13 @@ export default function LoginForm() {
 
       if (data.status === 'success') {
         navigating = true;
-        window.location.replace(data.redirect);
+        const params = new URLSearchParams(window.location.search);
+        const nextPath = params.get('next');
+        const safeNext =
+          nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//')
+            ? nextPath
+            : data.redirect;
+        window.location.replace(safeNext);
         return;
       } else {
         setError(data.message || 'Login failed.');

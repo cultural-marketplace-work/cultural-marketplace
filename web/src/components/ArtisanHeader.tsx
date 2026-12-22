@@ -10,20 +10,31 @@ type Step = 'account' | 'otp' | 'id' | 'details' | 'face' | 'credentials' | 'don
  */
 export default function ArtisanHeader({ step, compact = false }: { step: Step; compact?: boolean }) {
   if (compact) {
+    const stepLabels = {
+      id: 'Step 2 of 5 · Take or Upload Your ID',
+      details: 'Step 3 of 5 · Check Your Information',
+      face: 'Step 4 of 5 · Quick Face Photo Check',
+      credentials: 'Step 5 of 5 · Community & Craft Photos',
+      done: 'Verification Sent · Waiting for Approval',
+    } as const;
+    const currentStepGuide = step in stepLabels
+      ? stepLabels[step as keyof typeof stepLabels]
+      : '';
+
     return (
-      <div className="overflow-hidden rounded-t-[18px] border border-b-0 border-stone-300 bg-white">
+      <div className="overflow-hidden bg-white sm:rounded-t-[18px] sm:border sm:border-b-0 sm:border-stone-300">
         <Link
           href="/"
           aria-label="Cultural Marketplace — home"
-          className="flex items-center justify-center gap-2 px-4 py-3"
+          className="flex items-center justify-center gap-2 px-4 py-2.5"
         >
           <img
             src="/images/cultural-marketplace-logo.png"
             alt="Cultural Marketplace Logo"
-            className="h-8 w-auto max-w-[58px] object-contain"
+            className="h-7 w-auto max-w-[74px] object-contain"
           />
           <div className="flex min-w-0 flex-col leading-tight">
-            <p className="text-[17px] font-extrabold tracking-tight">
+            <p className="text-[15px] font-extrabold tracking-tight">
               <span className="text-[#8B0000]">Cultural</span>{' '}
               <span className="text-[#FFA500]">Marketplace</span>
             </p>
@@ -33,22 +44,22 @@ export default function ArtisanHeader({ step, compact = false }: { step: Step; c
           </div>
         </Link>
         <WeaveDivider pattern="kalinga" className="!h-2" />
-        <div className="px-5 pb-3 pt-4 text-center">
+        <div className="px-4 pb-3 pt-4 text-center">
           <h1 className="font-serif text-[20px] font-bold leading-tight text-charcoal-900">
-            {step === 'done' ? 'Verification Submitted' : 'Verified as an Artisan'}
+            {step === 'done' ? 'Application Sent!' : 'Artisan Verification'}
           </h1>
-          <p className="mx-auto mt-1 max-w-[365px] text-[10px] leading-[1.25] text-stone-600">
+          <p className="mx-auto mt-1.5 max-w-md text-[11px] leading-[1.45] text-stone-600">
             {step === 'done'
-              ? 'Your artisan verification is awaiting administrator review.'
-              : 'Join our community of Indigenous artisans in Agusan del Sur. Verify your identity as an Indigenous artisan, share your traditional crafts, and showcase your skills while helping preserve the cultural heritage of your community.'}
+              ? 'Thank you for applying. Our team will check your details soon.'
+              : 'Follow these simple steps to verify your account and share your traditional crafts with our community.'}
           </p>
-          <ol className="mt-4 grid grid-cols-5 gap-1.5 text-[7px] leading-tight">
+          <ol className="mt-3.5 grid grid-cols-5 gap-1 text-[8px] leading-[1.15]">
             {([
-              ['account', '1. Create Account'],
-              ['id', '2. ID Validation'],
-              ['details', '3. Applicant Details'],
-              ['face', '4. Liveness and Face'],
-              ['credentials', '5. Affiliation and Crafts'],
+              ['account', '1. Account'],
+              ['id', '2. Your ID'],
+              ['details', '3. Info'],
+              ['face', '4. Face'],
+              ['credentials', '5. Crafts'],
             ] as const).map(([id, label]) => {
               const active = step === id;
               const completed = step === 'done' || (
@@ -59,11 +70,11 @@ export default function ArtisanHeader({ step, compact = false }: { step: Step; c
                 <li
                   key={id}
                   aria-current={active ? 'step' : undefined}
-                  className={`flex min-h-[19px] items-center justify-center rounded px-1 text-center ${
+                  className={`flex min-h-[26px] items-center justify-center rounded-md px-0.5 py-1 text-center ${
                     active
-                      ? 'bg-crimson-700 font-bold text-white'
+                      ? 'bg-crimson-700 font-bold text-white shadow-sm'
                       : completed
-                        ? 'bg-red-100 text-crimson-700'
+                        ? 'bg-ochre-100 font-semibold text-ochre-900'
                         : 'bg-stone-100 text-stone-400'
                   }`}
                 >
@@ -72,6 +83,11 @@ export default function ArtisanHeader({ step, compact = false }: { step: Step; c
               );
             })}
           </ol>
+          {currentStepGuide && (
+            <p className="mt-2.5 rounded-full bg-ochre-50 px-3 py-1 text-[10px] font-semibold text-ochre-900">
+              {currentStepGuide}
+            </p>
+          )}
         </div>
       </div>
     );

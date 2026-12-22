@@ -2,10 +2,8 @@
 
 /**
  * Client-side canvas preprocessing helpers for Tesseract.js ID OCR.
- * Philippine government IDs often have textured security backgrounds,
- * holograms, low contrast, or sideways phone orientation. Running OCR on
- * contrast-normalized and binarized canvases (with rotation fallback)
- * dramatically improves recognition accuracy on clear ID photos.
+ * Sized conservatively (<= 1280px long edge) and explicitly released to prevent
+ * mobile low-memory crashes when scanning both sides of an ID.
  */
 
 export interface PreparedOcrImages {
@@ -13,14 +11,71 @@ export interface PreparedOcrImages {
   binaryCanvas: HTMLCanvasElement;
 }
 
-function loadImageFromFile(file: File): Promise<HTMLImageElement> {
+export function releaseOcrCanvas(canvas: HTMLCanvasElement | null | undefined) {
+  if (!canvas) return;
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+async function drawFileToScaledCanvas(
+  file: File,
+  minLongEdge = 1000,
+  maxLongEdge = 1280,
+): Promise<HTMLCanvasElement> {
+  if (typeof createImageBitmap === 'function') {
+    let bitmap: ImageBitmap | null = null;
+    try {
+      bitmap = await createImageBitmap(file);
+      const { width, height } = buildScaledDimensions(
+        bitmap.width,
+        bitmap.height,
+        minLongEdge,
+        maxLongEdge,
+      );
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) {
+        releaseOcrCanvas(canvas);
+        throw new Error('Could not initialize canvas for OCR.');
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      bitmap.close();
+      bitmap = null;
+      return canvas;
+    } catch {
+      bitmap?.close();
+    }
+  }
+
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
 
     img.onload = () => {
       URL.revokeObjectURL(url);
-      resolve(img);
+      const { width, height } = buildScaledDimensions(
+        img.naturalWidth || img.width,
+        img.naturalHeight || img.height,
+        minLongEdge,
+        maxLongEdge,
+      );
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) {
+        releaseOcrCanvas(canvas);
+        reject(new Error('Could not initialize canvas for OCR.'));
+        return;
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, width, height);
+      resolve(canvas);
     };
     img.onerror = (err) => {
       URL.revokeObjectURL(url);
@@ -30,9 +85,9 @@ function loadImageFromFile(file: File): Promise<HTMLImageElement> {
   });
 }
 
-function buildScaledDimensions(width: number, height: number, minLongEdge = 1400, maxLongEdge = 1900) {
+function buildScaledDimensions(width: number, height: number, minLongEdge = 1000, maxLongEdge = 1280) {
   const longEdge = Math.max(width, height);
-  if (longEdge === 0) return { width: 1400, height: 900 };
+  if (longEdge === 0) return { width: 1200, height: 800 };
 
   let scale = 1;
   if (longEdge < minLongEdge) {
@@ -54,20 +109,13 @@ function buildScaledDimensions(width: number, height: number, minLongEdge = 1400
  *    colored security watermarks and holograms.
  */
 export async function prepareOcrCanvases(file: File): Promise<PreparedOcrImages> {
-  const img = await loadImageFromFile(file);
-  const { width, height } = buildScaledDimensions(img.naturalWidth || img.width, img.naturalHeight || img.height);
-
-  const contrastCanvas = document.createElement('canvas');
-  contrastCanvas.width = width;
-  contrastCanvas.height = height;
+  const contrastCanvas = await drawFileToScaledCanvas(file);
+  const { width, height } = contrastCanvas;
   const ctx = contrastCanvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) {
+    releaseOcrCanvas(contrastCanvas);
     throw new Error('Could not initialize canvas for OCR.');
   }
-
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, 0, 0, width, height);
 
   const imageData = ctx.getImageData(0, 0, width, height);
   const data = imageData.data;
