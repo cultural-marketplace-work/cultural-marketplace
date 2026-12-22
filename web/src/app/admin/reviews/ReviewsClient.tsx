@@ -1,11 +1,14 @@
 
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { ArrowUpRight } from 'lucide-react';
 import TriangleRating from '@/components/TriangleRating';
 
 interface Row {
   item_id: number;
+  product_id: number;
   product: string;
   customer: string;
   rating: number;
@@ -246,58 +249,80 @@ export default function ReviewsClient({ initial }: { initial: Row[] }) {
             </p>
           </div>
         ) : (
-          filteredRows.map((r) => (
-            <div
-              key={r.item_id}
-              className={`rounded-xl border border-[#D6D0C9] bg-white p-4 shadow-sm transition hover:shadow-md ${
-                !r.visible ? 'opacity-75' : ''
-              }`}
-            >
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-semibold text-[#3D3028]">
-                      {r.product || 'Untitled Product'}
-                    </h3>
+          filteredRows.map((r) => {
+            const productHref = r.product_id > 0 ? `/customer/browse/${r.product_id}` : null;
+            const reviewContent = (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-semibold text-[#3D3028] transition-colors group-hover:text-crimson-700">
+                    {r.product || 'Untitled Product'}
+                  </h3>
 
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
-                        r.visible
-                          ? 'bg-green-50 text-green-700'
-                          : 'bg-red-50 text-red-700'
-                      }`}
-                    >
-                      {r.visible ? 'Visible' : 'Hidden'}
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
+                      r.visible
+                        ? 'bg-green-50 text-green-700'
+                        : 'bg-red-50 text-red-700'
+                    }`}
+                  >
+                    {r.visible ? 'Visible' : 'Hidden'}
+                  </span>
+
+                  {productHref && (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-crimson-700 opacity-80 transition group-hover:opacity-100">
+                      View product
+                      <ArrowUpRight size={13} aria-hidden="true" />
                     </span>
-                  </div>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#71675F]">
-                    <span>By {r.customer}</span>
-                    {r.reviewed && (
-                      <>
-                        <span className="hidden sm:inline">•</span>
-                        <span>{r.reviewed}</span>
-                      </>
-                    )}
-                  </div>
-
-                  <div className="mt-3 flex items-center gap-2">
-                    <TriangleRating value={r.rating} />
-                    <span className="text-xs font-semibold text-[#3D3028]">
-                      {r.rating}/5
-                    </span>
-                  </div>
-
-                  <div className="mt-3 rounded-lg bg-[#FCF9F4] p-3">
-                    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[#5B5048]">
-                      {r.comment?.trim()
-                        ? `“${r.comment}”`
-                        : 'No written comment provided.'}
-                    </p>
-                  </div>
+                  )}
                 </div>
 
-                <div className="flex shrink-0 gap-2 sm:flex-col">
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#71675F]">
+                  <span>By {r.customer}</span>
+                  {r.reviewed && (
+                    <>
+                      <span className="hidden sm:inline">•</span>
+                      <span>{r.reviewed}</span>
+                    </>
+                  )}
+                </div>
+
+                <div className="mt-3 flex items-center gap-2">
+                  <TriangleRating value={r.rating} />
+                  <span className="text-xs font-semibold text-[#3D3028]">
+                    {r.rating}/5
+                  </span>
+                </div>
+
+                <div className="mt-3 rounded-lg bg-[#FCF9F4] p-3">
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[#5B5048]">
+                    {r.comment?.trim()
+                      ? `“${r.comment}”`
+                      : 'No written comment provided.'}
+                  </p>
+                </div>
+              </>
+            );
+
+            return (
+              <div
+                key={r.item_id}
+                className={`rounded-xl border border-[#D6D0C9] bg-white p-4 shadow-sm transition hover:border-ochre-400 hover:shadow-md ${
+                  !r.visible ? 'opacity-75' : ''
+                }`}
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                  {productHref ? (
+                    <Link
+                      href={productHref}
+                      className="group min-w-0 flex-1 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-crimson-700"
+                    >
+                      {reviewContent}
+                    </Link>
+                  ) : (
+                    <div className="min-w-0 flex-1">{reviewContent}</div>
+                  )}
+
+                  <div className="flex shrink-0 gap-2 sm:flex-col">
                   <button
                     type="button"
                     disabled={busyId !== null}
@@ -319,10 +344,11 @@ export default function ReviewsClient({ initial }: { initial: Row[] }) {
                   >
                     Delete
                   </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>

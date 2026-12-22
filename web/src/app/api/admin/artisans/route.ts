@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
-import { updateArtisan, logActivity, pushNotification } from '@/lib/db';
+import { updateArtisan, hashPassword, logActivity, pushNotification } from '@/lib/db';
 import { deleteArtisanApplication } from '@/lib/adminDb';
 
 export async function POST(req: Request) {
@@ -14,8 +14,49 @@ export async function POST(req: Request) {
   }
 
   if (action === 'update') {
-    await updateArtisan(id, fields as { name?: string; email?: string; phone?: string; location?: string; craft_type?: string; business_name?: string; bio?: string });
-    await logActivity({ userId: session.id, role: 'admin', userName: session.name, action: 'artisan_update', description: `Admin updated artisan #${id}` });
+    const rawPassword = typeof fields.password === 'string' ? fields.password : '';
+    if (rawPassword.length > 0 && (rawPassword.length < 8 || rawPassword.length > 128)) {
+      return NextResponse.json(
+        { status: 'error', message: 'Password must be between 8 and 128 characters.' },
+        { status: 400 }
+      );
+    }
+
+    const name = typeof fields.name === 'string' ? fields.name.trim() : undefined;
+    if (name !== undefined && (!name || name.length > 100)) {
+      return NextResponse.json(
+        { status: 'error', message: 'Name is required and must be 100 characters or fewer.' },
+        { status: 400 }
+      );
+    }
+
+    const phone = typeof fields.phone === 'string' ? fields.phone.trim() : undefined;
+    const location = typeof fields.location === 'string' ? fields.location.trim() : undefined;
+    const craft_type = typeof fields.craft_type === 'string' ? fields.craft_type.trim() : undefined;
+    const business_name = typeof fields.business_name === 'string' ? fields.business_name.trim() : undefined;
+    const bio = typeof fields.bio === 'string' ? fields.bio : undefined;
+    const passwordHash = rawPassword.length > 0 ? await hashPassword(rawPassword) : undefined;
+
+    const updated = await updateArtisan(id, {
+      ...(name !== undefined ? { name } : {}),
+      ...(phone !== undefined ? { phone } : {}),
+      ...(location !== undefined ? { location } : {}),
+      ...(craft_type !== undefined ? { craft_type } : {}),
+      ...(business_name !== undefined ? { business_name } : {}),
+      ...(bio !== undefined ? { bio } : {}),
+      ...(passwordHash ? { password: passwordHash } : {}),
+    });
+    if (!updated) return NextResponse.json({ status: 'error', message: 'Artisan not found.' }, { status: 404 });
+
+    await logActivity({
+      userId: session.id,
+      role: 'admin',
+      userName: session.name,
+      action: 'artisan_update',
+      description: passwordHash
+        ? `Admin updated artisan #${id} (including password)`
+        : `Admin updated artisan #${id}`,
+    });
   } else if (action === 'delete_application') {
     const result = await deleteArtisanApplication(id);
     if (!result.deleted) return NextResponse.json({ status: 'error', message: 'Artisan not found.' }, { status: 404 });

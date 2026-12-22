@@ -64,6 +64,7 @@ export default async function AdminArtisansPage({
             email: a.email,
             craft_type: a.craft_type,
             location: a.location,
+            profile_picture: a.profile_picture,
             verification_status: a.verification_status,
             application_submitted: a.application_submitted !== false,
             productCount: a.productCount,
