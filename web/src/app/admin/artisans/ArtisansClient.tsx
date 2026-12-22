@@ -28,6 +28,7 @@ interface ArtisanRow {
   email: string;
   craft_type: string | null;
   location: string | null;
+  profile_picture: string | null;
   verification_status: ArtisanStatus;
   application_submitted: boolean;
   productCount: number;
@@ -59,7 +60,7 @@ function getStatusLabel(status: ArtisanDisplayStatus): string {
     approved: 'Approved',
     rejected: 'Rejected',
     suspended: 'Suspended',
-    not_submitted: 'Not Submitted',
+    not_submitted: 'Unverified',
   };
   return labels[status];
 }
@@ -105,6 +106,7 @@ function ArtisanCard({
   actions: React.ReactNode;
 }) {
   const status = getStatus(artisan);
+  const [imgFailed, setImgFailed] = useState(false);
 
   return (
     <article
@@ -112,11 +114,20 @@ function ArtisanCard({
       className="flex flex-col gap-4 px-5 py-4 transition-colors hover:bg-canvas/70 sm:flex-row sm:items-center sm:justify-between sm:px-6"
     >
       <div className="flex min-w-0 items-start gap-3.5">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-ochre-300 bg-ecru font-serif text-base font-bold text-crimson-700">
-          {artisan.name.trim().charAt(0).toUpperCase() || (
-            <UserRound size={18} aria-hidden="true" />
-          )}
-        </span>
+        {artisan.profile_picture && !imgFailed ? (
+          <img
+            src={artisan.profile_picture}
+            alt={`${artisan.name}'s profile`}
+            onError={() => setImgFailed(true)}
+            className="h-11 w-11 shrink-0 rounded-full border-2 border-ochre-300 bg-ecru object-cover"
+          />
+        ) : (
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-ochre-300 bg-ecru font-serif text-base font-bold text-crimson-700">
+            {artisan.name.trim().charAt(0).toUpperCase() || (
+              <UserRound size={18} aria-hidden="true" />
+            )}
+          </span>
+        )}
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -338,7 +349,7 @@ export default function ArtisansClient({
             },
             {
               key: 'not_submitted' as const,
-              label: 'Not Submitted',
+              label: 'Unverified',
               value: counts.not_submitted,
               description: 'Registered, no KYC yet',
               Icon: UserRound,
@@ -438,7 +449,7 @@ export default function ArtisansClient({
               { key: 'all', label: 'All' },
               { key: 'pending', label: 'Pending Review' },
               { key: 'approved', label: 'Approved' },
-              { key: 'not_submitted', label: 'Not Submitted' },
+              { key: 'not_submitted', label: 'Unverified' },
               { key: 'rejected', label: 'Rejected' },
               { key: 'suspended', label: 'Suspended' },
             ] as const
@@ -668,7 +679,7 @@ export default function ArtisansClient({
 
           {filteredGroups.registered.length > 0 && (
             <ArtisanSection
-              title="Registered Accounts (Not Submitted)"
+              title="Registered Accounts (Unverified)"
               description="Accounts that have signed up but have not submitted verification documents yet."
               count={filteredGroups.registered.length}
               icon={UserRound}

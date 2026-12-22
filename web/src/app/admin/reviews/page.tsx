@@ -50,6 +50,7 @@ export default async function AdminReviewsPage() {
         <ReviewsClient
           initial={reviews.map((r) => ({
             item_id: r.id,
+            product_id: r.product_id,
             product: r.product_name,
             customer: r.customer_name ?? 'Customer',
             rating: r.review_rating ?? 0,

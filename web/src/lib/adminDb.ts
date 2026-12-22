@@ -165,18 +165,22 @@ export async function listCustomers(): Promise<CustomerRow[]> {
     }));
 }
 
-export async function updateCustomer(id: number, p: { name?: string; email?: string; phone?: string; location?: string }): Promise<boolean> {
+export async function updateCustomer(
+  id: number,
+  p: { name?: string; email?: string; phone?: string; location?: string; password?: string }
+): Promise<boolean> {
   if (usingPg) {
     const rows = await sql`update users set
       name = coalesce(${p.name ?? null}, name),
       email = coalesce(${p.email ?? null}, email),
       phone = coalesce(${p.phone ?? null}, phone),
-      location = coalesce(${p.location ?? null}, location)
-      where id = ${id} and role = 'customer'
+      location = coalesce(${p.location ?? null}, location),
+      password = coalesce(${p.password ?? null}, password)
+      where id = ${id} and role = 'customer' and account_deleted_at is null
       returning id`;
     return rows.length > 0;
   }
-  const u = store().users.find((x) => x.id === id && x.role === 'customer');
+  const u = store().users.find((x) => x.id === id && x.role === 'customer' && !x.account_deleted_at);
   if (!u) return false;
   Object.assign(u, Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)));
   return true;
@@ -429,7 +433,7 @@ export async function getArtisanFull(id: number): Promise<(Artisan & { id_number
 
 type AdminArtisanDirectoryRow = Pick<
   Artisan,
-  'id' | 'name' | 'email' | 'craft_type' | 'location' | 'verification_status' | 'application_submitted'
+  'id' | 'name' | 'email' | 'craft_type' | 'location' | 'profile_picture' | 'verification_status' | 'application_submitted'
 >;
 
 export async function listAllArtisansAdmin(): Promise<AdminArtisanDirectoryRow[]> {
@@ -437,7 +441,7 @@ export async function listAllArtisansAdmin(): Promise<AdminArtisanDirectoryRow[]
 
   if (usingPg) {
     const rows = await sql`
-      select id, name, email, craft_type, location, verification_status, application_submitted
+      select id, name, email, craft_type, location, profile_picture, verification_status, application_submitted
       from artisans
       where account_deleted_at is null
       order by created_at desc
@@ -449,6 +453,7 @@ export async function listAllArtisansAdmin(): Promise<AdminArtisanDirectoryRow[]
       email: String(r.email ?? ''),
       craft_type: typeof r.craft_type === 'string' ? r.craft_type : null,
       location: typeof r.location === 'string' ? r.location : null,
+      profile_picture: typeof r.profile_picture === 'string' && r.profile_picture.trim() ? r.profile_picture : null,
       verification_status: String(r.verification_status ?? 'pending') as Artisan['verification_status'],
       application_submitted: r.application_submitted !== false,
     }));
@@ -462,29 +467,46 @@ export async function listAllArtisansAdmin(): Promise<AdminArtisanDirectoryRow[]
       email: artisan.email,
       craft_type: artisan.craft_type,
       location: artisan.location,
+      profile_picture: artisan.profile_picture ?? null,
       verification_status: artisan.verification_status,
       application_submitted: artisan.application_submitted,
     }));
 }
 
 
-export async function updateArtisan(id: number, p: { name?: string; email?: string; phone?: string; location?: string; craft_type?: string; business_name?: string; bio?: string }): Promise<void> {
+export async function updateArtisan(
+  id: number,
+  p: {
+    name?: string;
+    email?: string;
+    phone?: string;
+    location?: string;
+    craft_type?: string;
+    business_name?: string;
+    bio?: string;
+    password?: string;
+  }
+): Promise<boolean> {
   if (usingPg) {
-    await sql`update artisans set
+    const rows = await sql`update artisans set
       name = coalesce(${p.name ?? null}, name),
       email = coalesce(${p.email ?? null}, email),
       phone = coalesce(${p.phone ?? null}, phone),
       location = coalesce(${p.location ?? null}, location),
       craft_type = coalesce(${p.craft_type ?? null}, craft_type),
       business_name = coalesce(${p.business_name ?? null}, business_name),
-      bio = coalesce(${p.bio ?? null}, bio)
-      where id = ${id}`;
+      bio = coalesce(${p.bio ?? null}, bio),
+      password = coalesce(${p.password ?? null}, password)
+      where id = ${id} and account_deleted_at is null
+      returning id`;
     invalidate('artisans*');
-    return;
+    return rows.length > 0;
   }
-  const a = store().artisans.find((x) => x.id === id);
-  if (a) Object.assign(a, Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)));
+  const a = store().artisans.find((x) => x.id === id && !x.account_deleted_at);
+  if (!a) return false;
+  Object.assign(a, Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)));
   invalidate('artisans*');
+  return true;
 }
 
 export interface DeleteApplicationResult {
@@ -1165,18 +1187,41 @@ export async function listReports(): Promise<Report[]> {
   syncFromCore();
   if (usingPg) {
     const rows = await sql`
-      select r.*, coalesce(r.reporter_name, u.name) as reporter_name
+      select
+        r.*,
+        coalesce(r.reporter_name, u.name) as reporter_name,
+        coalesce(
+          nullif(trim(r.reported_name), ''),
+          case
+            when r.reported_type in ('product', 'experience') then p.name
+            when r.reported_type = 'artisan' then a.name
+            else null
+          end
+        ) as resolved_reported_name
       from reports r
       left join users u on u.id = r.reporter_id
+      left join products p on r.reported_type in ('product', 'experience') and p.id = r.reported_id
+      left join artisans a on r.reported_type = 'artisan' and a.id = r.reported_id
       order by r.created_at desc limit 200`;
     return (rows as unknown as Record<string, unknown>[]).map((r) => ({
       ...r,
       reporter_name: (r.reporter_name as string) ?? null,
+      reported_name: (r.resolved_reported_name as string) ?? (r.reported_name as string) ?? null,
       created_at: tsString(r.created_at),
       resolved_at: tsString((r as { resolved_at?: unknown }).resolved_at),
     })) as unknown as Report[];
   }
-  return [...store().reports].sort((a, b) => b.id - a.id);
+  const s = store();
+  return [...s.reports]
+    .sort((a, b) => b.id - a.id)
+    .map((r) => {
+      if (r.reported_name?.trim()) return r;
+      const resolvedName =
+        r.reported_type === 'artisan'
+          ? s.artisans.find((a) => a.id === r.reported_id)?.name ?? null
+          : s.products.find((p) => p.id === r.reported_id)?.name ?? null;
+      return { ...r, reported_name: resolvedName };
+    });
 }
 
 export async function updateReport(id: number, p: { status?: Report['status']; action_taken?: string }): Promise<void> {

@@ -1,9 +1,19 @@
-﻿
 'use client';
 
-import { Fragment, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Package } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ClipboardList,
+  Lock,
+  Package,
+  PencilLine,
+  Search,
+  ShoppingBag,
+  Trash2,
+  X,
+} from 'lucide-react';
 
 type Row = {
   id: number;
@@ -29,11 +39,18 @@ type Summary = {
   }>;
 };
 
+const peso = (amount: number) =>
+  `₱${Number(amount || 0).toLocaleString('en-PH', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
 export default function AdminProductsClient({ initial }: { initial: Row[] }) {
   const router = useRouter();
 
   const [rows, setRows] = useState<Row[]>(initial);
   const [editId, setEditId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [form, setForm] = useState({
     name: '',
     price: '',
@@ -47,15 +64,14 @@ export default function AdminProductsClient({ initial }: { initial: Row[] }) {
     Record<number, Summary | 'loading' | 'error'>
   >({});
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<
-    'all' | 'active' | 'inactive'
-  >('all');
-  const [artisanFilter, setArtisanFilter] = useState<'regular' | 'deleted'>(
-    'regular'
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'ordered'>(
+    'all'
   );
+  const [artisanFilter, setArtisanFilter] = useState<'regular' | 'deleted'>('regular');
 
   function startEdit(p: Row) {
     setOpenId(null);
+    setConfirmDeleteId(null);
     setEditId(p.id);
     setForm({
       name: p.name,
@@ -109,7 +125,7 @@ export default function AdminProductsClient({ initial }: { initial: Row[] }) {
         );
 
         setEditId(null);
-        setMsg({ text: 'Product updated.' });
+        setMsg({ text: 'Product updated successfully.' });
         router.refresh();
       } else {
         setMsg({ text: data.message ?? 'Update failed.', error: true });
@@ -122,14 +138,6 @@ export default function AdminProductsClient({ initial }: { initial: Row[] }) {
   }
 
   async function remove(p: Row) {
-    if (
-      !window.confirm(
-        `Permanently delete "${p.name}"? This removes it from the database and cannot be undone.`
-      )
-    ) {
-      return;
-    }
-
     setBusy(true);
     setMsg(null);
 
@@ -142,7 +150,8 @@ export default function AdminProductsClient({ initial }: { initial: Row[] }) {
 
       if (data.status === 'success') {
         setRows((l) => l.filter((x) => x.id !== p.id));
-        setMsg({ text: 'Product deleted.' });
+        setConfirmDeleteId(null);
+        setMsg({ text: `"${p.name}" was deleted.` });
         router.refresh();
       } else {
         setMsg({ text: data.message ?? 'Delete failed.', error: true });
@@ -161,6 +170,7 @@ export default function AdminProductsClient({ initial }: { initial: Row[] }) {
     }
 
     setEditId(null);
+    setConfirmDeleteId(null);
     setOpenId(id);
     setSummaries((s) => ({ ...s, [id]: 'loading' }));
 
@@ -179,38 +189,58 @@ export default function AdminProductsClient({ initial }: { initial: Row[] }) {
 
   const q = query.trim().toLowerCase();
 
-  const deletedArtisanCount = rows.filter(
-    (r) => r.artisan === 'Deleted artisan'
-  ).length;
-
-  const visible = rows.filter(
-    (r) =>
-      (artisanFilter === 'deleted'
-        ? r.artisan === 'Deleted artisan'
-        : r.artisan !== 'Deleted artisan') &&
-      (statusFilter === 'all' || r.status === statusFilter) &&
-      (!q ||
-        r.name.toLowerCase().includes(q) ||
-        r.artisan.toLowerCase().includes(q) ||
-        (r.category ?? '').toLowerCase().includes(q))
+  const deletedArtisanCount = useMemo(
+    () => rows.filter((r) => r.artisan === 'Deleted artisan').length,
+    [rows]
   );
 
-  const stats = [
-    { label: 'Total products', value: rows.length },
-    { label: 'Active', value: rows.filter((r) => r.status === 'active').length },
-    { label: 'Inactive', value: rows.filter((r) => r.status !== 'active').length },
-    { label: 'With orders', value: rows.filter((r) => r.order_count > 0).length },
-  ];
+  const visible = useMemo(
+    () =>
+      rows.filter((r) => {
+        const matchesArtisanGroup =
+          artisanFilter === 'deleted'
+            ? r.artisan === 'Deleted artisan'
+            : r.artisan !== 'Deleted artisan';
+
+        const matchesStatus =
+          statusFilter === 'all'
+            ? true
+            : statusFilter === 'ordered'
+              ? r.order_count > 0
+              : statusFilter === 'active'
+                ? r.status === 'active'
+                : r.status !== 'active';
+
+        const matchesSearch =
+          !q ||
+          r.name.toLowerCase().includes(q) ||
+          r.artisan.toLowerCase().includes(q) ||
+          (r.category ?? '').toLowerCase().includes(q);
+
+        return matchesArtisanGroup && matchesStatus && matchesSearch;
+      }),
+    [rows, artisanFilter, statusFilter, q]
+  );
+
+  const counts = useMemo(
+    () => ({
+      all: rows.length,
+      active: rows.filter((r) => r.status === 'active').length,
+      inactive: rows.filter((r) => r.status !== 'active').length,
+      ordered: rows.filter((r) => r.order_count > 0).length,
+    }),
+    [rows]
+  );
 
   const btn =
-    'rounded-md border px-3 py-1 text-xs font-medium transition disabled:opacity-50';
+    'inline-flex min-h-8 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50';
 
-  const label =
-    'mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#3D3028]';
+  const labelCls =
+    'mb-1.5 block text-xs font-bold text-charcoal-800';
 
   return (
-    <div className="mx-auto max-w-7xl font-sans">
-      {/* PAGE HEADER - MATCHES CUSTOMERS */}
+    <div className="mx-auto max-w-6xl space-y-6 pb-8 font-sans">
+      {/* PAGE HEADER */}
       <header className="relative isolate overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-[#4b1717] via-[#7f2422] to-[#9E2A2B] px-6 py-7 text-white shadow-lg sm:px-9 sm:py-9">
         <div
           aria-hidden="true"
@@ -220,7 +250,6 @@ export default function AdminProductsClient({ initial }: { initial: Row[] }) {
             backgroundSize: '240px',
           }}
         />
-
         <div
           aria-hidden="true"
           className="absolute -right-20 -top-32 -z-10 h-80 w-80 rounded-full border border-white/10"
@@ -234,269 +263,408 @@ export default function AdminProductsClient({ initial }: { initial: Row[] }) {
             </p>
 
             <h1 className="mt-3 font-serif text-3xl font-bold leading-tight sm:text-4xl">
-              Products
+              Product Management
             </h1>
 
-            <p className="mt-3 text-sm leading-6 text-white/75 sm:text-base">
+            <p className="mt-3 text-sm leading-6 text-white/80 sm:text-base">
               Manage Indigenous crafts and cultural products, monitor inventory,
               and review customer orders and product listings.
             </p>
           </div>
 
-          <div className="rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-semibold text-ochre-100">
+          <div className="rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-semibold tabular-nums text-ochre-100">
             {rows.length} {rows.length === 1 ? 'product listing' : 'product listings'}
           </div>
         </div>
       </header>
 
-      <div className="min-w-0 mt-5 space-y-5">
-        {/* SUMMARY STRIP */}
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {stats.map((s) => (
-            <div
-              key={s.label}
-              className="rounded-xl border border-[#D6D0C9] bg-white p-4 shadow-sm"
+      {/* SUMMARY CARDS */}
+      <section aria-label="Product summary" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {[
+          {
+            key: 'all' as const,
+            label: 'Total Products',
+            value: counts.all,
+            description: 'All craft listings',
+            Icon: Package,
+          },
+          {
+            key: 'active' as const,
+            label: 'Active Listings',
+            value: counts.active,
+            description: 'Visible to shoppers',
+            Icon: CheckCircle2,
+          },
+          {
+            key: 'inactive' as const,
+            label: 'Inactive Listings',
+            value: counts.inactive,
+            description: 'Hidden from storefront',
+            Icon: AlertCircle,
+          },
+          {
+            key: 'ordered' as const,
+            label: 'With Orders',
+            value: counts.ordered,
+            description: 'Products purchased',
+            Icon: ShoppingBag,
+          },
+        ].map(({ key, label, value, description, Icon }) => {
+          const active = statusFilter === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setStatusFilter(key === 'all' ? 'all' : active ? 'all' : key)}
+              aria-pressed={active}
+              className={`group rounded-2xl border p-4 text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-md ${
+                active
+                  ? 'border-crimson-600 bg-ochre-50/70 ring-2 ring-crimson-500/15'
+                  : 'border-abaca-200 bg-white hover:border-ochre-400'
+              }`}
             >
-              <p className="text-xs text-[#71675F]">{s.label}</p>
-              <p className="mt-1 text-2xl font-bold text-[#8B0000]">
-                {s.value}
-              </p>
-            </div>
-          ))}
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+                    active
+                      ? 'bg-crimson-600 text-white'
+                      : 'bg-ochre-50 text-ochre-800 group-hover:bg-ochre-100'
+                  }`}
+                >
+                  <Icon size={17} aria-hidden="true" />
+                </span>
+                <span className="font-sans text-2xl font-bold tabular-nums text-charcoal-900">
+                  {value}
+                </span>
+              </div>
+              <p className="mt-3 text-xs font-bold text-charcoal-900">{label}</p>
+              <p className="mt-0.5 text-[11px] text-abaca-700">{description}</p>
+            </button>
+          );
+        })}
+      </section>
+
+      {/* SEARCH & FILTERS */}
+      <section className="space-y-3 rounded-2xl border border-abaca-200 bg-white p-4 shadow-xs sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-serif text-lg font-bold text-charcoal-900">Find Products</h2>
+            <p className="text-xs text-abaca-700">
+              Showing <strong className="font-sans tabular-nums text-charcoal-900">{visible.length}</strong> of{' '}
+              <span className="font-sans tabular-nums">{rows.length}</span> product{rows.length === 1 ? '' : 's'}
+            </p>
+          </div>
+
+          <div className="relative w-full sm:max-w-sm">
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-abaca-700"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              className="w-full rounded-xl border border-abaca-200 bg-canvas py-2.5 pl-10 pr-9 text-xs text-charcoal-900 outline-none transition placeholder:text-abaca-500 focus:border-ochre-600 focus:bg-white"
+              placeholder="Search product, artisan, or category…"
+              aria-label="Search products"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-abaca-700 hover:text-charcoal-900"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* TOOLBAR */}
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#D6D0C9] bg-white p-3 shadow-sm">
-          <input
-            className="input !w-full text-sm sm:!w-72"
-            placeholder="Search product, artisan or categoryâ€¦"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-
-          <div className="flex flex-wrap gap-1.5">
-            {(['all', 'active', 'inactive'] as const).map((f) => (
+        <div className="flex flex-wrap items-center gap-2 border-t border-abaca-100 pt-3">
+          {(
+            [
+              { key: 'all', label: 'All' },
+              { key: 'active', label: 'Active' },
+              { key: 'inactive', label: 'Inactive' },
+              { key: 'ordered', label: 'With Orders' },
+            ] as const
+          ).map((f) => {
+            const active = statusFilter === f.key;
+            return (
               <button
-                key={f}
+                key={f.key}
                 type="button"
-                onClick={() => setStatusFilter(f)}
-                className={`rounded-full border px-3 py-1 text-xs font-medium capitalize transition ${
-                  statusFilter === f
-                    ? 'border-[#8B0000] bg-[#8B0000] text-white'
-                    : 'border-[#D6D0C9] bg-white text-[#3D3028] hover:bg-[#FFF5E4]'
+                onClick={() => setStatusFilter(f.key)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+                  active
+                    ? 'border-crimson-600 bg-crimson-600 text-white shadow-xs'
+                    : 'border-abaca-200 bg-white text-charcoal-700 hover:border-ochre-400 hover:bg-ochre-50'
                 }`}
               >
-                {f}
+                <span>{f.label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-sans text-[10px] tabular-nums ${
+                    active ? 'bg-white/20 text-white' : 'bg-canvas text-abaca-700'
+                  }`}
+                >
+                  {counts[f.key]}
+                </span>
               </button>
-            ))}
-          </div>
+            );
+          })}
 
           <button
             type="button"
             onClick={() => {
-              setArtisanFilter((f) =>
-                f === 'regular' ? 'deleted' : 'regular'
-              );
+              setArtisanFilter((f) => (f === 'regular' ? 'deleted' : 'regular'));
               setStatusFilter('all');
             }}
-            className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+            className={`ml-auto inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
               artisanFilter === 'deleted'
-                ? 'border-[#8B0000] bg-[#8B0000] text-white'
-                : 'border-[#D6D0C9] bg-white text-[#3D3028] hover:bg-[#FFF5E4]'
+                ? 'border-crimson-600 bg-crimson-600 text-white shadow-xs'
+                : 'border-abaca-200 bg-white text-charcoal-700 hover:border-ochre-400 hover:bg-ochre-50'
             }`}
           >
             Deleted Artisan ({deletedArtisanCount})
           </button>
-
-          <p className="ml-auto text-xs text-[#71675F]">
-            Showing <b className="text-[#3D3028]">{visible.length}</b> of{' '}
-            {rows.length}
-          </p>
         </div>
+      </section>
 
-        {/* MESSAGE */}
-        {msg && (
-          <p
-            className={`rounded-lg border px-3 py-2 text-sm ${
-              msg.error
-                ? 'border-red-200 bg-red-50 text-red-700'
-                : 'border-[#D6B56D] bg-[#FFF9EF] text-[#9A681D]'
-            }`}
+      {/* FEEDBACK MESSAGE */}
+      {msg && (
+        <div
+          role={msg.error ? 'alert' : 'status'}
+          className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-xs font-semibold sm:text-sm ${
+            msg.error
+              ? 'border-crimson-200 bg-crimson-50 text-crimson-800'
+              : 'border-ochre-300 bg-ochre-50 text-ochre-900'
+          }`}
+        >
+          {msg.error ? (
+            <AlertCircle size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
+          )}
+          <p className="flex-1">{msg.text}</p>
+          <button
+            type="button"
+            onClick={() => setMsg(null)}
+            aria-label="Dismiss message"
+            className="rounded p-0.5 hover:bg-black/5"
           >
-            {msg.text}
-          </p>
-        )}
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
-        {/* PRODUCT TABLE */}
-        <div className="overflow-x-auto rounded-2xl border border-[#D6D0C9] bg-white shadow-sm">
-          <table className="w-full min-w-[1050px] text-left text-sm">
-            <thead className="border-b border-[#E8DCCB] bg-[#FCF9F4] text-[11px] uppercase tracking-wider text-[#71675F]">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Product</th>
-                <th className="px-4 py-3 font-semibold">Artisan</th>
-                <th className="px-4 py-3 font-semibold">Category</th>
-                <th className="px-4 py-3 font-semibold">Price</th>
-                <th className="px-4 py-3 font-semibold">Stock</th>
-                <th className="px-4 py-3 font-semibold">Orders</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 text-right font-semibold">Actions</th>
-              </tr>
-            </thead>
+      {/* PRODUCT TABLE */}
+      <div className="overflow-x-auto rounded-2xl border border-abaca-200 bg-white shadow-xs">
+        <table className="w-full min-w-[920px] text-left text-sm">
+          <thead className="border-b border-abaca-200 bg-canvas text-xs font-bold uppercase tracking-wider text-charcoal-700">
+            <tr>
+              <th className="px-4 py-3.5">Product</th>
+              <th className="px-4 py-3.5">Artisan</th>
+              <th className="px-4 py-3.5">Category</th>
+              <th className="px-4 py-3.5">Price</th>
+              <th className="px-4 py-3.5">Stock</th>
+              <th className="px-4 py-3.5">Orders</th>
+              <th className="px-4 py-3.5">Status</th>
+              <th className="px-4 py-3.5 text-right">Actions</th>
+            </tr>
+          </thead>
 
-            <tbody>
-              {visible.map((p) => (
+          <tbody className="divide-y divide-abaca-100">
+            {visible.map((p) => {
+              const isConfirmingDelete = confirmDeleteId === p.id;
+              return (
                 <Fragment key={p.id}>
-                  <tr className="border-b border-[#F0E8DC] hover:bg-[#FFFBF4]">
-                    <td className="px-4 py-3 font-semibold text-[#3D3028]">
+                  <tr className="transition-colors hover:bg-canvas/70">
+                    <td className="px-4 py-3.5 font-bold text-charcoal-900">
                       {p.name}
                     </td>
 
-                    <td className="px-4 py-3 text-[#71675F]">{p.artisan}</td>
-
-                    <td className="px-4 py-3 text-[#71675F]">
-                      {p.category ?? 'â€”'}
+                    <td className="px-4 py-3.5 font-medium text-charcoal-700">
+                      {p.artisan}
                     </td>
 
-                    <td className="px-4 py-3 font-medium text-[#3D3028]">
-                      â‚±{p.price.toFixed(2)}
+                    <td className="px-4 py-3.5 text-charcoal-600">
+                      {p.category || '—'}
                     </td>
 
-                    <td className="px-4 py-3 font-medium text-[#3D3028]">
-                      {p.artisan === 'Deleted artisan'
-                        ? 'â€”'
-                        : p.stock_quantity}
+                    <td className="px-4 py-3.5 font-bold tabular-nums text-charcoal-900">
+                      {peso(p.price)}
                     </td>
 
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3.5 font-semibold tabular-nums text-charcoal-800">
+                      {p.artisan === 'Deleted artisan' ? '—' : p.stock_quantity}
+                    </td>
+
+                    <td className="px-4 py-3.5">
                       <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
                           p.order_count > 0
-                            ? 'bg-[#FFF5E4] text-[#9A681D]'
-                            : 'bg-stone-100 text-stone-500'
+                            ? 'bg-ochre-100 text-ochre-950'
+                            : 'bg-canvas text-charcoal-500 border border-abaca-200'
                         }`}
                       >
                         {p.order_count}
                       </span>
                     </td>
 
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3.5">
                       <span
-                        className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${
+                        className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-bold capitalize ${
                           p.status === 'active'
-                            ? 'border-[#D6B56D] bg-[#FFF5E4] text-[#9A681D]'
-                            : 'border-stone-200 bg-stone-100 text-stone-500'
+                            ? 'border-ochre-400 bg-ochre-100 text-ochre-950'
+                            : 'border-abaca-300 bg-ecru text-charcoal-700'
                         }`}
                       >
                         {p.status.replace(/_/g, ' ')}
                       </span>
                     </td>
 
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3.5">
                       <div className="flex justify-end gap-1.5">
                         <button
-                          className={`${btn} border-[#D6B56D] bg-white text-[#9A681D] hover:bg-[#FFF5E4]`}
+                          type="button"
+                          className={`${btn} border-ochre-300 bg-white text-ochre-900 hover:bg-ochre-50`}
                           disabled={busy}
                           onClick={() => startEdit(p)}
                         >
+                          <PencilLine size={13} aria-hidden="true" />
                           {p.order_count > 0 ? 'Edit status' : 'Edit'}
                         </button>
 
                         <button
-                          className={`${btn} border-[#D6D0C9] bg-white text-[#3D3028] hover:bg-stone-50`}
-                          onClick={() => toggleDetails(p.id)}
+                          type="button"
+                          className={`${btn} border-abaca-300 bg-white text-charcoal-800 hover:bg-canvas`}
+                          onClick={() => void toggleDetails(p.id)}
                         >
+                          <ClipboardList size={13} aria-hidden="true" />
                           {openId === p.id ? 'Hide orders' : 'Orders'}
                         </button>
 
-                        <button
-                          className={`${btn} border-[#D9A6A6] bg-[#FCEEEE] text-[#8B0000] hover:bg-[#F8DEDE]`}
-                          disabled={busy}
-                          onClick={() => remove(p)}
-                        >
-                          Delete
-                        </button>
+                        {isConfirmingDelete ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              className={`${btn} border-crimson-700 bg-crimson-700 text-white hover:bg-crimson-800`}
+                              disabled={busy}
+                              onClick={() => void remove(p)}
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              className={`${btn} border-abaca-300 bg-white text-charcoal-700 hover:bg-canvas`}
+                              disabled={busy}
+                              onClick={() => setConfirmDeleteId(null)}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`${btn} border-crimson-200 bg-crimson-50 text-crimson-700 hover:bg-crimson-100`}
+                            disabled={busy}
+                            onClick={() => setConfirmDeleteId(p.id)}
+                          >
+                            <Trash2 size={13} aria-hidden="true" />
+                            Delete
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
 
                   {/* EDIT PANEL */}
                   {editId === p.id && (
-                    <tr className="border-b border-[#F0E8DC] bg-[#FCF9F4]">
+                    <tr className="bg-canvas/80">
                       <td colSpan={8} className="px-4 py-4">
                         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                           <div>
-                            <label className={label}>Product name</label>
+                            <label htmlFor={`edit-name-${p.id}`} className={labelCls}>
+                              Product name
+                            </label>
                             <input
+                              id={`edit-name-${p.id}`}
                               className="input text-sm"
                               value={form.name}
                               disabled={p.order_count > 0}
-                              onChange={(e) =>
-                                setForm({ ...form, name: e.target.value })
-                              }
+                              onChange={(e) => setForm({ ...form, name: e.target.value })}
                             />
                           </div>
 
                           <div>
-                            <label className={label}>Category</label>
+                            <label htmlFor={`edit-cat-${p.id}`} className={labelCls}>
+                              Category
+                            </label>
                             <input
+                              id={`edit-cat-${p.id}`}
                               className="input text-sm"
                               value={form.category}
                               disabled={p.order_count > 0}
-                              onChange={(e) =>
-                                setForm({ ...form, category: e.target.value })
-                              }
+                              onChange={(e) => setForm({ ...form, category: e.target.value })}
                             />
                           </div>
 
                           <div>
-                            <label className={label}>Price (â‚±)</label>
+                            <label htmlFor={`edit-price-${p.id}`} className={labelCls}>
+                              Price (₱)
+                            </label>
                             <input
+                              id={`edit-price-${p.id}`}
                               className="input text-sm"
                               type="number"
                               min="0"
                               step="0.01"
                               value={form.price}
                               disabled={p.order_count > 0}
-                              onChange={(e) =>
-                                setForm({ ...form, price: e.target.value })
-                              }
+                              onChange={(e) => setForm({ ...form, price: e.target.value })}
                             />
                           </div>
 
                           <div>
-                            <label className={label}>Status</label>
+                            <label htmlFor={`edit-status-${p.id}`} className={labelCls}>
+                              Status
+                            </label>
                             <select
+                              id={`edit-status-${p.id}`}
                               className="input text-sm"
                               value={form.status}
-                              onChange={(e) =>
-                                setForm({ ...form, status: e.target.value })
-                              }
+                              onChange={(e) => setForm({ ...form, status: e.target.value })}
                             >
-                              <option value="active">active</option>
-                              <option value="inactive">inactive</option>
+                              <option value="active">Active</option>
+                              <option value="inactive">Inactive</option>
                             </select>
                           </div>
                         </div>
 
                         {p.order_count > 0 && (
-                          <p className="mt-3 rounded-lg bg-stone-100 px-3 py-2 text-xs text-stone-600">
-                            ðŸ”’ This product has {p.order_count} order
-                            {p.order_count === 1 ? '' : 's'}. Only the status
-                            can be changed.
+                          <p className="mt-3 inline-flex items-center gap-2 rounded-xl border border-abaca-200 bg-white px-3 py-2 text-xs font-medium text-charcoal-700">
+                            <Lock size={14} className="shrink-0 text-ochre-800" aria-hidden="true" />
+                            <span>
+                              This product has {p.order_count} order{p.order_count === 1 ? '' : 's'}. Only the listing status can be changed.
+                            </span>
                           </p>
                         )}
 
                         <div className="mt-3 flex gap-2">
                           <button
-                            className="btn-primary px-4 py-1.5 text-xs"
+                            type="button"
+                            className="btn-primary px-4 py-2 text-xs"
                             disabled={busy}
-                            onClick={() => save(p.id)}
+                            onClick={() => void save(p.id)}
                           >
-                            {busy ? 'Savingâ€¦' : 'Save changes'}
+                            {busy ? 'Saving…' : 'Save changes'}
                           </button>
 
                           <button
-                            className="btn-outline px-4 py-1.5 text-xs"
+                            type="button"
+                            className="btn-outline px-4 py-2 text-xs"
                             disabled={busy}
                             onClick={() => setEditId(null)}
                           >
@@ -513,44 +681,44 @@ export default function AdminProductsClient({ initial }: { initial: Row[] }) {
                       const s = summaries[p.id];
 
                       return (
-                        <tr className="border-b border-[#F0E8DC] bg-[#FCF9F4]">
+                        <tr className="bg-canvas/80">
                           <td colSpan={8} className="px-4 py-4 text-sm">
                             {s === 'loading' || s === undefined ? (
-                              <p className="text-stone-500">
-                                Loading order historyâ€¦
+                              <p className="text-xs font-medium text-charcoal-600">
+                                Loading order history…
                               </p>
                             ) : s === 'error' ? (
-                              <p className="text-red-700">
+                              <p className="text-xs font-semibold text-crimson-700">
                                 Could not load order history.
                               </p>
                             ) : s.total === 0 ? (
-                              <p className="font-medium text-[#9A681D]">
-                                No orders yet. This product can be edited or
-                                deleted freely.
+                              <p className="text-xs font-semibold text-ochre-900">
+                                No orders yet. This product can be edited or deleted freely.
                               </p>
                             ) : (
                               <div className="space-y-2">
-                                <p className="font-medium text-[#3D3028]">
-                                  {s.total} order{s.total === 1 ? '' : 's'} Â·{' '}
-                                  {s.active} still active
-                                  <span className="ml-2 text-xs font-normal text-red-700">
-                                    Cannot be deleted; set to inactive instead.
+                                <p className="text-sm font-bold text-charcoal-900">
+                                  {s.total} order{s.total === 1 ? '' : 's'} · {s.active} active
+                                  <span className="ml-2 text-xs font-medium text-crimson-700">
+                                    Cannot be deleted; set status to Inactive instead.
                                   </span>
                                 </p>
 
-                                <ul className="space-y-1 text-xs text-[#71675F]">
+                                <ul className="space-y-1.5 text-xs text-charcoal-700">
                                   {s.recent.map((r, i) => (
-                                    <li key={`${r.order_id}-${i}`}>
-                                      Order #{r.order_id} Â·{' '}
-                                      {r.customer_name ?? 'Customer'} Â· Ã—
-                                      {r.quantity} Â· {r.purchase_type} Â·{' '}
-                                      <span className="capitalize">
+                                    <li key={`${r.order_id}-${i}`} className="rounded-lg border border-abaca-200 bg-white px-3 py-2">
+                                      <strong className="text-charcoal-900">Order #{r.order_id}</strong> ·{' '}
+                                      {r.customer_name ?? 'Customer'} · Qty ×{r.quantity} ·{' '}
+                                      <span className="capitalize">{r.purchase_type}</span> ·{' '}
+                                      <span className="font-semibold capitalize text-ochre-900">
                                         {r.status.replace(/_/g, ' ')}
                                       </span>{' '}
-                                      Â·{' '}
-                                      {new Date(
-                                        r.created_at
-                                      ).toLocaleDateString()}
+                                      ·{' '}
+                                      {new Date(r.created_at).toLocaleDateString('en-PH', {
+                                        day: 'numeric',
+                                        month: 'short',
+                                        year: 'numeric',
+                                      })}
                                     </li>
                                   ))}
                                 </ul>
@@ -561,24 +729,21 @@ export default function AdminProductsClient({ initial }: { initial: Row[] }) {
                       );
                     })()}
                 </Fragment>
-              ))}
+              );
+            })}
 
-              {/* EMPTY STATE */}
-              {visible.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="px-4 py-10 text-center text-sm text-[#71675F]"
-                  >
-                    {artisanFilter === 'deleted'
-                      ? 'No deleted artisan products found.'
-                      : 'No products match your search.'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+            {/* EMPTY STATE */}
+            {visible.length === 0 && (
+              <tr>
+                <td colSpan={8} className="px-4 py-12 text-center text-sm text-charcoal-600">
+                  {artisanFilter === 'deleted'
+                    ? 'No deleted artisan products found.'
+                    : 'No products match your current filters.'}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );
