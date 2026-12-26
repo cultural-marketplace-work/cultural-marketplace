@@ -99,7 +99,7 @@ export interface Product {
   image_path: string | null;
   product_gallery: string[] | null;
   video_path: string | null;
-  status: 'active' | 'inactive';
+  status: 'active' | 'inactive' | 'pending_review';
   nfc_tag_id: string | null;
   nfc_tag_status: string | null;
   has_tutorial: boolean;

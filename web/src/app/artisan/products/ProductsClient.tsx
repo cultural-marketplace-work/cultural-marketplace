@@ -1,24 +1,57 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BookOpen, CheckCircle2, CreditCard, Edit3, Package, Search, Tag, WandSparkles } from 'lucide-react';
-
-export interface Row {
-  id: number; name: string; price: number; stock: number;
-  status: string; has_tutorial: boolean; nfc_tag_id: string | null;
-}
+import {
+  BookOpen,
+  CheckCircle2,
+  LayoutGrid,
+  ListTree,
+  Package,
+  Search,
+  WandSparkles,
+  X,
+} from 'lucide-react';
+import type { Product } from '@/lib/types';
+import ArtisanProductCard from './ArtisanProductCard';
+import ProductDetailModal from './ProductDetailModal';
+import type { ProductOrderStats } from './ProductFullDataView';
 
 type Filter = 'all' | 'active' | 'inactive' | 'workshops';
+type ViewMode = 'browse' | 'expanded';
 
-export default function ProductsClient({ initial }: { initial: Row[] }) {
+export default function ProductsClient({
+  initial,
+  ratings,
+  orderStats,
+}: {
+  initial: Product[];
+  ratings: Record<number, { avg: number; count: number }>;
+  orderStats: Record<number, ProductOrderStats>;
+}) {
   const router = useRouter();
   const [rows, setRows] = useState(initial);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
+  const [viewMode, setViewMode] = useState<ViewMode>('browse');
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
+  const [selectedProductId, setSelectedProductId] = useState<number | null>(null);
+  const [preview, setPreview] = useState<{ url: string; caption: string } | null>(null);
+
+  useEffect(() => {
+    setRows(initial);
+  }, [initial]);
+
+  useEffect(() => {
+    if (!preview) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setPreview(null);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [preview]);
 
   const counts = useMemo(() => ({
     all: rows.length,
@@ -34,11 +67,27 @@ export default function ProductsClient({ initial }: { initial: Row[] }) {
         || (filter === 'workshops' && row.has_tutorial)
         || (filter === 'active' && row.status === 'active')
         || (filter === 'inactive' && row.status !== 'active');
+      const searchableValues = [
+        String(row.id),
+        row.name,
+        row.category ?? '',
+        row.description ?? '',
+        row.materials_used ?? '',
+        row.nfc_tag_id ?? '',
+        row.tutorial_title ?? '',
+        row.tutorial_location ?? '',
+        ...(row.variations_data?.flatMap((v) => [v.name, v.typeLabel]) ?? []),
+      ];
       const matchesQuery = !normalizedQuery ||
-        [row.name, row.nfc_tag_id ?? ''].some((value) => value.toLowerCase().includes(normalizedQuery));
+        searchableValues.some((value) => value.toLowerCase().includes(normalizedQuery));
       return matchesFilter && matchesQuery;
     });
   }, [filter, query, rows]);
+
+  const selectedProduct = useMemo(
+    () => (selectedProductId == null ? null : rows.find((row) => row.id === selectedProductId) ?? null),
+    [rows, selectedProductId]
+  );
 
   async function toggle(id: number) {
     setBusyId(id);
@@ -47,7 +96,9 @@ export default function ProductsClient({ initial }: { initial: Row[] }) {
       const response = await fetch(`/api/artisan/products/${id}/toggle`, { method: 'POST' });
       if (!response.ok) throw new Error('The creation status could not be updated. Please try again.');
       setRows((currentRows) => currentRows.map((row) => (
-        row.id === id ? { ...row, status: row.status === 'active' ? 'inactive' : 'active' } : row
+        row.id === id && (row.status === 'active' || row.status === 'inactive')
+          ? { ...row, status: row.status === 'active' ? 'inactive' : 'active' }
+          : row
       )));
       router.refresh();
     } catch (cause) {
@@ -86,94 +137,83 @@ export default function ProductsClient({ initial }: { initial: Row[] }) {
         ))}
       </section>
 
-      <section aria-label="Creation list" className="space-y-4">
-        <div className="flex flex-col gap-3 rounded-2xl border border-abaca-200/80 bg-white/90 p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+      <section aria-label="Creation list" className="space-y-5">
+        <div className="flex flex-col gap-3 rounded-2xl border border-abaca-200/80 bg-white/90 p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="font-serif text-xl font-bold text-brand-900">Your collection</h2>
             <p className="mt-1 text-xs text-stone-500">{filteredRows.length} {filteredRows.length === 1 ? 'creation' : 'creations'} shown</p>
           </div>
-          <label className="relative block w-full sm:max-w-xs">
-            <span className="sr-only">Search creations</span>
-            <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
-            <input
-              className="input min-h-11 pl-10"
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search creations or NFC tag"
-            />
-          </label>
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <div
+              role="group"
+              aria-label="Card display mode"
+              className="inline-flex rounded-xl border border-abaca-200 bg-canvas p-1"
+            >
+              <button
+                type="button"
+                onClick={() => setViewMode('browse')}
+                aria-pressed={viewMode === 'browse'}
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
+                  viewMode === 'browse'
+                    ? 'bg-white text-brand-900 shadow-xs'
+                    : 'text-stone-600 hover:text-brand-900'
+                }`}
+              >
+                <LayoutGrid size={14} aria-hidden="true" />
+                Browse cards
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('expanded')}
+                aria-pressed={viewMode === 'expanded'}
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
+                  viewMode === 'expanded'
+                    ? 'bg-white text-brand-900 shadow-xs'
+                    : 'text-stone-600 hover:text-brand-900'
+                }`}
+              >
+                <ListTree size={14} aria-hidden="true" />
+                All data inline
+              </button>
+            </div>
+            <label className="relative block w-full sm:w-64">
+              <span className="sr-only">Search creations</span>
+              <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
+              <input
+                className="input min-h-11 pl-10"
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search name, category, NFC…"
+              />
+            </label>
+          </div>
         </div>
         {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
 
-        {filteredRows.map((p) => (
-          <article key={p.id} className="overflow-hidden rounded-2xl border border-abaca-200/80 bg-white/95 shadow-sm transition hover:border-ochre-300 hover:shadow-md">
-            <div className="flex flex-col gap-5 p-4 sm:p-5 lg:flex-row lg:items-start lg:justify-between">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ochre-50 text-ochre-800">
-                  <Package size={20} aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="break-words text-base font-bold text-brand-900">{p.name}</h3>
-                    <span className={`badge border capitalize ${p.status === 'active' ? 'border-ochre-300 bg-ochre-100 text-ochre-900' : 'border-stone-200 bg-stone-100 text-stone-600'}`}>
-                      {p.status === 'active' ? 'Published' : 'Unpublished'}
-                    </span>
-                    {p.has_tutorial && <span className="badge border border-abaca-300 bg-canvas text-brand-700">Workshop</span>}
-                  </div>
-                  <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-                    <p className="flex items-center gap-2 text-stone-700">
-                      <CreditCard size={15} aria-hidden="true" className="shrink-0 text-ochre-800" />
-                      <span className="font-semibold">₱{p.price.toFixed(2)}</span>
-                    </p>
-                    <p className="flex items-center gap-2 text-stone-700">
-                      <Package size={15} aria-hidden="true" className="shrink-0 text-ochre-800" />
-                      <span>{p.stock} {p.stock === 1 ? 'piece' : 'pieces'} available</span>
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex min-w-0 items-start gap-2 rounded-xl border border-abaca-100 bg-canvas/70 p-3 text-xs sm:min-w-[220px]">
-                <Tag size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-ochre-800" />
-                <div className="min-w-0">
-                  <p className="font-semibold text-stone-700">NFC craft tag</p>
-                  {p.nfc_tag_id ? (
-                    <p className="mt-1 break-all font-mono text-stone-500">Registered · {p.nfc_tag_id}</p>
-                  ) : (
-                    <p className="mt-1 text-stone-500">Not registered yet</p>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-3 border-t border-abaca-100 bg-canvas/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <p className="text-xs leading-5 text-stone-500">
-                {p.has_tutorial ? 'This creation also shares a traditional workshop.' : 'Manage listing details and availability.'}
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  className="btn-outline min-h-10 px-3 text-xs"
-                  disabled={busyId === p.id}
-                  onClick={() => void toggle(p.id)}
-                >
-                  {busyId === p.id ? 'Saving…' : p.status === 'active' ? 'Unpublish' : 'Publish'}
-                </button>
-                <Link className="btn-outline min-h-10 px-3 text-xs" href={`/artisan/products/edit/${p.id}`}>
-                  <Edit3 size={14} aria-hidden="true" />
-                  Edit creation
-                </Link>
-                {!p.nfc_tag_id && (
-                  <Link className="btn-primary min-h-10 px-3 text-xs" href={`/artisan/products/${p.id}/nfc`}>
-                    <Tag size={14} aria-hidden="true" />
-                    Register NFC
-                  </Link>
-                )}
-              </div>
-            </div>
-          </article>
-        ))}
+        {filteredRows.length > 0 && (
+          <div
+            className={
+              viewMode === 'browse'
+                ? 'grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+                : 'grid grid-cols-1 items-start gap-6 lg:grid-cols-2'
+            }
+          >
+            {filteredRows.map((product) => (
+              <ArtisanProductCard
+                key={product.id}
+                product={product}
+                rating={ratings[product.id]}
+                orderStats={orderStats[product.id]}
+                busy={busyId === product.id}
+                showFullInline={viewMode === 'expanded'}
+                onToggleStatus={(id) => void toggle(id)}
+                onOpenDetails={(item) => setSelectedProductId(item.id)}
+                onPreviewImage={(url, caption) => setPreview({ url, caption })}
+              />
+            ))}
+          </div>
+        )}
 
         {rows.length === 0 && (
           <div className="rounded-2xl border border-abaca-200/80 bg-white/90 px-6 py-12 text-center shadow-sm">
@@ -198,6 +238,54 @@ export default function ProductsClient({ initial }: { initial: Row[] }) {
           </div>
         )}
       </section>
+
+      {selectedProduct && (
+        <ProductDetailModal
+          product={selectedProduct}
+          rating={ratings[selectedProduct.id]}
+          orderStats={orderStats[selectedProduct.id]}
+          busy={busyId === selectedProduct.id}
+          onClose={() => setSelectedProductId(null)}
+          onToggleStatus={(id) => void toggle(id)}
+          onPreviewImage={(url, caption) => setPreview({ url, caption })}
+        />
+      )}
+
+      {preview && (
+        <div
+          className="fixed inset-0 z-[180] flex items-center justify-center bg-charcoal-950/85 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPreview(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={preview.caption}
+            className="relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-abaca-300 bg-charcoal-950 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white">
+              <p className="truncate text-sm font-semibold">{preview.caption}</p>
+              <button
+                type="button"
+                onClick={() => setPreview(null)}
+                aria-label="Close photo preview"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex min-h-[260px] flex-1 items-center justify-center bg-black/40 p-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={preview.url}
+                alt={preview.caption}
+                className="max-h-[75vh] w-auto max-w-full rounded-lg object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
