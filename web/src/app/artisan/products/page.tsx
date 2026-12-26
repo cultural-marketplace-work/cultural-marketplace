@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { requireVerifiedArtisan } from '@/lib/artisanAuth';
-import { listArtisanProducts } from '@/lib/db';
+import { getProductRatingStats, listArtisanOrders, listArtisanProducts } from '@/lib/db';
 import ProductsClient from './ProductsClient';
 import { Palette, Sparkles } from 'lucide-react';
 
@@ -13,7 +13,27 @@ export default async function ArtisanProductsPage() {
   if (!session || session.role !== 'artisan') redirect('/auth/login?next=/artisan/products');
   await requireVerifiedArtisan(session.id);
 
-  const products = await listArtisanProducts(session.id);
+  const [products, orders] = await Promise.all([
+    listArtisanProducts(session.id),
+    listArtisanOrders(session.id),
+  ]);
+  const ratings = await getProductRatingStats(products.map((p) => p.id));
+
+  const orderStats: Record<number, { orderCount: number; unitsSold: number; workshopSeats: number }> = {};
+  for (const item of orders) {
+    if (item.status === 'cancelled') continue;
+    const entry = (orderStats[item.product_id] ??= { orderCount: 0, unitsSold: 0, workshopSeats: 0 });
+    entry.orderCount += 1;
+    if (item.purchase_type === 'workshop') {
+      entry.workshopSeats += item.quantity;
+    } else if (item.purchase_type === 'bundle') {
+      entry.unitsSold += item.quantity;
+      entry.workshopSeats += item.quantity;
+    } else {
+      entry.unitsSold += item.quantity;
+    }
+  }
+
   return (
     <div className="mx-auto max-w-7xl">
       <section className="relative isolate overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-[#4b1717] via-[#7f2422] to-[#9E2A2B] px-5 py-6 text-white shadow-lg sm:px-8 sm:py-8">
@@ -49,10 +69,9 @@ export default async function ArtisanProductsPage() {
         </div>
       </section>
       <ProductsClient
-        initial={products.map((p) => ({
-          id: p.id, name: p.name, price: Number(p.price), stock: p.stock_quantity,
-          status: p.status, has_tutorial: p.has_tutorial, nfc_tag_id: p.nfc_tag_id,
-        }))}
+        initial={products.map((p) => ({ ...p, price: Number(p.price) }))}
+        ratings={ratings}
+        orderStats={orderStats}
       />
     </div>
   );

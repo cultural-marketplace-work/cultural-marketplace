@@ -1,4 +1,4 @@
-﻿// Dual data layer:
+// Dual data layer:
 //  - DATABASE_URL set  -> real Postgres (Supabase) via `postgres` driver
 //  - otherwise         -> in-memory demo store seeded from the legacy dump
 // Both backends implement the same call surface, so route handlers are
@@ -575,7 +575,11 @@ export async function listArtisanProducts(artisanId: number): Promise<Product[]>
     const rows = await sql`select * from products where artisan_id = ${artisanId} order by created_at desc`;
     return (rows as unknown as Record<string, unknown>[]).map(mapProduct);
   }
-  return store!.products.filter((p) => p.artisan_id === artisanId).sort((a, b) => b.id - a.id);
+  const list = store!.products.filter((p) => p.artisan_id === artisanId).sort((a, b) => b.id - a.id);
+  return Promise.all(list.map(async (p) => {
+    const tutorialGallery = await getDemoTutorialGallery(p.id);
+    return tutorialGallery ? { ...p, tutorial_gallery: tutorialGallery } : p;
+  }));
 }
 
 function mapArtisan(r: Record<string, unknown>): Artisan {
@@ -2290,6 +2294,8 @@ export async function approvedArtisanIds(ids: number[]): Promise<Set<number>> {
 }
 
 export async function toggleProductStatus(artisanId: number, id: number): Promise<void> {
+  invalidate('products:active:default');
+  invalidate(`product:${id}`);
   if (usingPostgres) {
     // Never let the toggle resurrect a moderated product (pending_review) —
     // an artisan un-hiding a flagged product would bypass admin review.
@@ -2297,7 +2303,9 @@ export async function toggleProductStatus(artisanId: number, id: number): Promis
     return;
   }
   const p = store!.products.find((x) => x.id === id && x.artisan_id === artisanId);
-  if (p) p.status = p.status === 'active' ? 'inactive' : 'active';
+  if (p && (p.status === 'active' || p.status === 'inactive')) {
+    p.status = p.status === 'active' ? 'inactive' : 'active';
+  }
 }
 
 export async function registerNfcTag(artisanId: number, productId: number, tagId: string): Promise<void> {
